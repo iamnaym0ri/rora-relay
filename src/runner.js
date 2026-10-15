@@ -203,6 +203,8 @@ class Runner {
     const pr = r.params || {};
     const what = `${r.method}${pr.command ? `: ${String(pr.command).slice(0, 160)}` : ''}`;
     if (!a) { log(`unanswered server request with no active execution: ${r.method}`); return; }
+    // The daemon is shared with interactive sessions on the same machine; never surface or answer their requests.
+    if (pr.threadId && pr.threadId !== a.thread_id) { log(`ignored server request for unmanaged thread ${pr.threadId}: ${r.method}`); return; }
     await this.markAwaitingApproval(a, what, r.id);
     // Owner approval relay: the request is shown on the dashboard with its exact content; the runner answers
     // ONLY with the decision the owner clicks (accept once / decline / cancel). Nothing is auto-approved.

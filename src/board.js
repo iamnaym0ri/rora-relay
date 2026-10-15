@@ -27,6 +27,8 @@ const now = () => new Date().toISOString();
 function openDb(file) {
   fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
   const db = new DatabaseSync(file);
+  // The identity CLI (enroll/revoke) writes while the board service is live; wait for its lock instead of failing.
+  db.exec('PRAGMA busy_timeout=5000');
   db.exec(`
     PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS identities (
