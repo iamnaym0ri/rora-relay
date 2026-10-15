@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- macOS runner (iMac, or the laptop if it is a Mac). Copy to ~/Library/LaunchAgents/ and replace USERNAME + paths.
+     Load:   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.rora.relay.runner.plist
+     Stop:   launchctl bootout gui/$(id -u)/com.rora.relay.runner                                       -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.rora.relay.runner</string>
+  <key>ProgramArguments</key><array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>/Users/USERNAME/rora-relay/src/runner.js</string>
+    <string>--config</string><string>/Users/USERNAME/.config/rora-relay/config.json</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/USERNAME/rora-relay</string>
+  <key>EnvironmentVariables</key><dict>
+    <!-- launchd has a minimal PATH; include where `codex`, `git`, `node` live (check with `which codex`). -->
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>Umask</key><integer>63</integer>
+  <key>StandardOutPath</key><string>/Users/USERNAME/Library/Logs/rora-relay-runner.log</string>
+  <key>StandardErrorPath</key><string>/Users/USERNAME/Library/Logs/rora-relay-runner.log</string>
+</dict></plist>
