@@ -1,0 +1,412 @@
+{
+ "batch_id": "${BATCH}",
+ "revision": 1,
+ "objectives": [
+  "filled from the brief at start"
+ ],
+ "acceptance_checks": [
+  "Every item in the brief is done, or reported as not done with the reason",
+  "Android and iOS builds from the SAME combined commit are installed on the USB-connected phones and smoke-tested against the live backend",
+  "No agent pushed to main; production deploys were done or confirmed by the owner"
+ ],
+ "exclusions": [
+  "Pushing to main or any branch Railway deploys from (owner only)",
+  "Production database migrations or data changes without the owner",
+  "Work outside your role (report it in your handoff instead)",
+  "Uninstalling the app or clearing app data on a phone unless the brief explicitly says so"
+ ],
+ "roles": {
+  "server": {
+   "worktree": "rora",
+   "machine": "remote desktop (WSL)",
+   "may_post": [
+    "source-ready",
+    "review-pass",
+    "blocked",
+    "informational"
+   ],
+   "capabilities": [
+    "server-dev",
+    "assemble",
+    "verify"
+   ],
+   "responsibility": "backend, database and website (Railway); assembly of the combined release; final verification"
+  },
+  "android": {
+   "worktree": "rora",
+   "machine": "laptop (Windows, VS Code)",
+   "may_post": [
+    "source-ready",
+    "installed",
+    "blocked",
+    "informational"
+   ],
+   "capabilities": [
+    "client-dev",
+    "android-release"
+   ],
+   "responsibility": "shared client code and the Android app; Android phone on USB"
+  },
+  "imac": {
+   "worktree": "rora",
+   "machine": "iMac (Xcode)",
+   "may_post": [
+    "source-ready",
+    "review-pass",
+    "changes-required",
+    "installed",
+    "blocked",
+    "informational"
+   ],
+   "capabilities": [
+    "ios-dev",
+    "review",
+    "ios-release"
+   ],
+   "responsibility": "iOS-native work and the iPhone on USB; independent review of shared client commits"
+  }
+ },
+ "sources": {
+  "server-source": "server",
+  "client-source": "android",
+  "ios-source": "imac",
+  "combined-source": "server"
+ },
+ "devices": {
+  "android-phone": {
+   "machine": "laptop",
+   "owner": "android",
+   "preserve": "keep the installed app's data and login; upgrade in place"
+  },
+  "iphone": {
+   "machine": "imac",
+   "owner": "imac",
+   "preserve": "keep the installed app's data and login; upgrade in place"
+  }
+ },
+ "production": {
+  "allowed": false,
+  "note": "main auto-deploys to Railway. Only the owner merges to main / deploys, then confirms on the dashboard."
+ },
+ "budgets": {
+  "max_turns_per_role": 25,
+  "turn_timeout_minutes": 120,
+  "max_attempts": 2,
+  "max_cycles": 4,
+  "retry_backoff_seconds": [
+   120,
+   600
+  ]
+ },
+ "tasks": [
+  {
+   "id": "server-start",
+   "owner": "server",
+   "capability": "server-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "brief"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "server-source",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Your full batch brief is in this prompt (or at the brief path it gives). Do only your role's part of it. Never push to main: Railway auto-deploys main to production. Do the backend, database and website parts of the brief on branch batch/${BATCH}/server (create it from origin/main if missing) and push it. Run the relevant tests. In the handoff, list every API/contract change the apps must adapt to. If the brief has no server work, publish source-ready for the unchanged base commit and say so."
+  },
+  {
+   "id": "android-start",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "brief"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-source",
+     "recipients": [
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Your full batch brief is in this prompt (or at the brief path it gives). Do only your role's part of it. Never push to main: Railway auto-deploys main to production. Do the shared-client and Android parts of the brief on branch batch/${BATCH}/client and push it. Run the client tests/build checks you normally run (no phone install yet). If the brief has no client work, publish source-ready for the base commit and say so."
+  },
+  {
+   "id": "imac-start",
+   "owner": "imac",
+   "capability": "ios-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "brief"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "ios-source",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Your full batch brief is in this prompt (or at the brief path it gives). Do only your role's part of it. Never push to main: Railway auto-deploys main to production. Do the iOS-native parts of the brief on branch batch/${BATCH}/ios and push it. Do not edit shared client files (android owns them; report needed client changes in your handoff). If there is nothing iOS-specific yet, publish source-ready for your base commit and say so."
+  },
+  {
+   "id": "android-incorporate-server",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "server-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-source",
+     "recipients": [
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Your full batch brief is in this prompt (or at the brief path it gives). Do only your role's part of it. Never push to main: Railway auto-deploys main to production. The server published new work (see VALIDATED INPUTS and its handoff). Fetch that exact commit, read its API/contract changes, and update the shared client on batch/${BATCH}/client to match. Push and publish source-ready. If no client change is needed, publish source-ready for your current commit and say 'no change needed'."
+  },
+  {
+   "id": "imac-review-client",
+   "owner": "imac",
+   "capability": "review",
+   "retry_safe": true,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "android",
+     "satisfies": "client-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "ios-source",
+     "recipients": [
+      "server"
+     ]
+    },
+    {
+     "type": "review-pass",
+     "satisfies": "client-review",
+     "recipients": [
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "client-review",
+     "recipients": [
+      "android"
+     ]
+    }
+   ],
+   "instructions": "Your full batch brief is in this prompt (or at the brief path it gives). Do only your role's part of it. Never push to main: Railway auto-deploys main to production. Independently review the exact shared-client commit in VALIDATED INPUTS (fetch it; review that commit only). If it has problems, publish changes-required to android with precise, scoped findings and stop. If it passes: merge that client commit into batch/${BATCH}/ios, apply any iOS-native adaptations it needs, push, publish source-ready ios-source FIRST, then publish review-pass for the client commit (source = the client commit)."
+  },
+  {
+   "id": "android-address-review",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "changes-required",
+     "from": "imac",
+     "satisfies": "client-review",
+     "bind_to": "client-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-source",
+     "recipients": [
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Your full batch brief is in this prompt (or at the brief path it gives). Do only your role's part of it. Never push to main: Railway auto-deploys main to production. The iMac review asked for changes on your latest client commit. Address only those findings on batch/${BATCH}/client, push, and publish a new source-ready."
+  },
+  {
+   "id": "server-assemble",
+   "owner": "server",
+   "capability": "assemble",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "review-pass",
+     "from": "imac",
+     "satisfies": "client-review",
+     "bind_to": "client-source",
+     "newer_than": [
+      "server-source"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "server-source"
+    },
+    {
+     "type": "source-ready",
+     "from": "imac",
+     "satisfies": "ios-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "combined-source",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Your full batch brief is in this prompt (or at the brief path it gives). Do only your role's part of it. Never push to main: Railway auto-deploys main to production. Assemble release/${BATCH} from origin/main: merge your server commit, the REVIEWED client commit (the review-pass input), and the latest ios commit. Check the ios branch contains the reviewed client commit; if not, publish blocked. Resolve conflicts without dropping anyone's work; run backend/website tests and a client build check. Push release/${BATCH} (never main). Publish source-ready combined-source with requested_action: 'owner: deploy this commit to Railway (merge to main) or confirm no backend change, then confirm Backend live on the dashboard'."
+  },
+  {
+   "id": "android-release",
+   "owner": "android",
+   "capability": "android-release",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "android-build",
+    "android-install"
+   ],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "combined-source"
+    },
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "backend-live",
+     "bind_to": "combined-source",
+     "owner_prompt": "Backend/website for this release is live on Railway (or unchanged). Start phone builds."
+    }
+   ],
+   "produces": [
+    {
+     "type": "installed",
+     "satisfies": "android-installed",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Build the Android app from EXACTLY the combined commit (fetch it; if your tree has uncommitted work, use a separate worktree, never reset or stash someone's changes). Check the phone is connected over USB (adb devices). Call check_go('android-build') before building and check_go('android-install') before installing. Upgrade in place (no uninstall, no data clear). Launch it and smoke-test the brief's changes against the live backend. Publish installed with source = combined commit, artifacts [{uri: 'receipt://android/<commit>/<apk file name>', sha256: <apk sha256>}], and evidence of what you tested and what you saw."
+  },
+  {
+   "id": "ios-release",
+   "owner": "imac",
+   "capability": "ios-release",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "ios-build",
+    "ios-install"
+   ],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "combined-source"
+    },
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "backend-live",
+     "bind_to": "combined-source",
+     "owner_prompt": "Backend/website for this release is live on Railway (or unchanged). Start phone builds."
+    }
+   ],
+   "produces": [
+    {
+     "type": "installed",
+     "satisfies": "ios-installed",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Build the iOS app in Xcode from EXACTLY the combined commit (fetch it; use a separate worktree if your tree has uncommitted work). Check the iPhone is connected (xcrun devicectl list devices). Call check_go('ios-build') before building and check_go('ios-install') before installing. Upgrade in place. Launch it and smoke-test the brief's changes against the live backend. Publish installed with source = combined commit, artifacts [{uri: 'receipt://imac/<commit>/<app file name>', sha256: <build sha256>}], and evidence of what you tested."
+  },
+  {
+   "id": "server-verify",
+   "owner": "server",
+   "capability": "verify",
+   "retry_safe": true,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "installed",
+     "from": "android",
+     "satisfies": "android-installed",
+     "bind_to": "combined-source"
+    },
+    {
+     "type": "installed",
+     "from": "imac",
+     "satisfies": "ios-installed",
+     "bind_to": "combined-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "review-pass",
+     "satisfies": "batch-verified",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Both phones report installs of the combined commit. Read-only: check the live backend/website health, compare everything done against the brief item by item, and publish review-pass batch-verified whose body is the owner's recheck report: done, not done (why), problems seen during phone tests, suggested next brief items. If something in the brief is clearly not done, publish blocked instead with the gap."
+  }
+ ],
+ "completion": {
+  "requires": [
+   {
+    "type": "review-pass",
+    "from": "server",
+    "satisfies": "batch-verified",
+    "bind_to": "combined-source"
+   }
+  ]
+ }
+}

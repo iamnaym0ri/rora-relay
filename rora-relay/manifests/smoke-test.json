@@ -1,0 +1,62 @@
+{
+  "batch_id": "SMOKE-1",
+  "revision": 1,
+  "approved_by": "owner",
+  "objectives": ["Prove automatic, gated Codex wake-up across laptop (android), iMac and server using a harmless fixture."],
+  "acceptance_checks": [
+    "android publishes a fixture commit on the rora-relay dev repo and a source-ready handoff without manual relay",
+    "imac runner starts a Codex turn automatically, verifies the fixture hash at the exact commit, posts review-pass",
+    "server runner starts a Codex turn automatically, re-verifies the same commit, posts smoke-reconciled",
+    "board marks SMOKE-1 complete and schedules nothing further"
+  ],
+  "exclusions": [
+    "No Rora repository changes of any kind",
+    "No builds, installs, phone operations, deployments or production access",
+    "No changes outside the relay-smoke worktree"
+  ],
+  "roles": {
+    "android": { "worktree": "relay-smoke", "may_post": ["source-ready", "blocked", "informational"], "capabilities": ["smoke-publish"] },
+    "imac":    { "worktree": "relay-smoke", "may_post": ["review-pass", "changes-required", "blocked", "informational"], "capabilities": ["smoke-review"] },
+    "server":  { "worktree": "relay-smoke", "may_post": ["review-pass", "blocked", "informational"], "capabilities": ["smoke-reconcile"] }
+  },
+  "sources": { "fixture-source": "android" },
+  "production": { "allowed": false, "note": "Production approvals are separate and never granted by rora-relay." },
+  "devices": {},
+  "budgets": { "max_turns_per_role": 6, "turn_timeout_minutes": 20, "max_attempts": 2, "max_cycles": 2, "retry_backoff_seconds": [30, 120] },
+  "tasks": [
+    {
+      "id": "publish-fixture",
+      "owner": "android",
+      "capability": "smoke-publish",
+      "requires": [{ "type": "request", "from": "owner", "satisfies": "smoke-start" }],
+      "produces": [{ "type": "source-ready", "satisfies": "fixture-source", "recipients": ["imac"] }],
+      "retry_safe": false,
+      "allowed_side_effects": [],
+      "instructions": "SMOKE TEST ONLY. In the relay-smoke worktree (a clone of the private rora-relay dev repo, never Rora): create branch smoke/<execution_id> from origin/main, write fixtures/smoke.txt containing exactly one line `smoke <execution_id>`, commit it, and push the branch to origin. Compute the sha256 of fixtures/smoke.txt. Publish source-ready with satisfies=fixture-source, recipients=[imac], source={repo: the origin repo id (e.g. github.com/OWNER/rora-relay), ref: the branch, commit: the full commit sha}, evidence including `sha256(fixtures/smoke.txt)=<hash>` and the push output summary, requested_action `review fixture at the exact commit`."
+    },
+    {
+      "id": "review-fixture",
+      "owner": "imac",
+      "capability": "smoke-review",
+      "requires": [{ "type": "source-ready", "from": "android", "satisfies": "fixture-source" }],
+      "produces": [
+        { "type": "review-pass", "satisfies": "fixture-review", "recipients": ["server"] },
+        { "type": "changes-required", "satisfies": "fixture-review", "recipients": ["android"] }
+      ],
+      "retry_safe": true,
+      "allowed_side_effects": [],
+      "instructions": "SMOKE TEST ONLY, read-only. In the relay-smoke worktree run `git fetch origin` and confirm the exact input commit exists. Read the fixture with `git show <commit>:fixtures/smoke.txt` (do not check it out, do not edit anything). Compute its sha256 and compare with the evidence in the input. If it matches, publish review-pass satisfies=fixture-review recipients=[server] with the SAME source commit and evidence `verified sha256=<hash> at <commit>`. If it does not match or the commit is missing, publish changes-required to android with the exact finding."
+    },
+    {
+      "id": "reconcile-smoke",
+      "owner": "server",
+      "capability": "smoke-reconcile",
+      "requires": [{ "type": "review-pass", "from": "imac", "satisfies": "fixture-review", "bind_to": "fixture-source" }],
+      "produces": [{ "type": "review-pass", "satisfies": "smoke-reconciled", "recipients": ["android", "imac"] }],
+      "retry_safe": true,
+      "allowed_side_effects": [],
+      "instructions": "SMOKE TEST ONLY, read-only. In the relay-smoke worktree run `git fetch origin`, independently re-read fixtures/smoke.txt at the exact commit with `git show`, recompute sha256, and confirm it matches both the android evidence and the imac review. Publish review-pass satisfies=smoke-reconciled recipients=[android, imac] with the same source commit and evidence listing both hashes and the message ids you reconciled."
+    }
+  ],
+  "completion": { "requires": [{ "type": "review-pass", "from": "server", "satisfies": "smoke-reconciled", "bind_to": "fixture-source" }] }
+}
