@@ -76,7 +76,8 @@ function spool(file, msg, state, extra) {
   // a shared tmp path let their writes interleave into an unparsable file that wedged the runner loop.
   const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(Object.assign({ msg, state, updated_at: new Date().toISOString() }, extra || {})), { mode: 0o600 });
-  const fd = fs.openSync(tmp, 'r+'); fs.fsyncSync(fd); fs.closeSync(fd);
+  // Windows FlushFileBuffers needs a writable handle (EPERM on 'r'); keep the verified read-only open elsewhere.
+  const fd = fs.openSync(tmp, process.platform === 'win32' ? 'r+' : 'r'); fs.fsyncSync(fd); fs.closeSync(fd);
   fs.renameSync(tmp, file);
 }
 
