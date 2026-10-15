@@ -4,12 +4,23 @@
   "private": true,
   "description": "Private coordination board + per-machine runners that wake Codex agents through the Codex app-server daemon.",
   "license": "UNLICENSED",
-  "engines": { "node": ">=22.13" },
-  "bin": { "relay": "src/cli.js" },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "bin": {
+    "relay": "src/cli.js"
+  },
   "scripts": {
-    "test": "node --test test/gates.test.js test/mcp.test.js && node test/local-e2e.js",
+    "test": "node --test test/gates.test.js test/mcp.test.js test/dashboard.test.js && node test/local-e2e.js",
+    "test:ui": "playwright test",
+    "preview:ui": "node test/ui/preview-server.js",
     "board": "node src/board.js serve",
     "runner": "node src/runner.js"
   },
-  "dependencies": { "ws": "8.22.0" }
+  "dependencies": {
+    "ws": "8.22.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2"
+  }
 }

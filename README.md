@@ -24,3 +24,5 @@ npm ci
 npm test                    # Linux/macOS: unit + MCP + end-to-end with a SIMULATED Codex daemon
 node src/cli.js doctor      # on a configured machine
 ```
+
+Dashboard development: `npm run preview:ui` serves a clearly labeled synthetic preview on loopback port 7461, without a board database or runners. Use `?scene=empty|idle|coordination|attention|pause|gate|completed|long` to inspect scenarios. `npm run test:ui` runs the Chromium interaction checks (install the test browser with `npx playwright install chromium` if needed). See `docs/UI-REFINEMENT.md` for the implementation and review handoff.
