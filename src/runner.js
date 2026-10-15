@@ -12,7 +12,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { loadConfig, BoardClient, flushOutbox, pendingOutbox, publish, expand } = require('./lib/client');
 const { evaluateTasks, validateManifest } = require('./lib/gates');
 const { sha256 } = require('./lib/contract');
-const { ensureDaemon, CodexClient, sideEffectItems } = require('./lib/codex');
+const { ensureDaemon, CodexClient, sideEffectItems, threadAccess, wsEndpoint } = require('./lib/codex');
 
 const ACTIVE_STATES = ['running', 'awaiting_approval', 'completing'];
 const log = (...a) => console.log(new Date().toISOString(), '[runner]', ...a);
@@ -98,6 +98,7 @@ class Runner {
     const a = this.activeExec();
     const state = {
       host: os.hostname(), platform: `${process.platform}-${os.release()}`, node: process.version, codex_version: this.codexVersion,
+      codex_transport: this.transport || null, full_access: Boolean(threadAccess(this.cfg).sandbox),
       codex_connected: Boolean(this.codex), queue_length: this.queueLength || 0, last_error: this.lastError,
       active: a ? { execution_id: a.id, task_id: a.task_id, state: a.state, thread_id: a.thread_id, turn_id: a.turn_id, started_at: a.started_at } : null,
       effective_pause: ep,
@@ -133,8 +134,8 @@ class Runner {
     for (const k of ['RELAY_TOKEN', 'RELAY_ADMIN_TOKEN', 'RELAY_OWNER_WEBHOOK']) delete env[k];
     const transport = this.cfg.codex_transport || (process.platform === 'win32' ? 'stdio' : 'daemon');
     let c;
-    if (transport === 'stdio') {
-      c = new CodexClient(null, 'rora-relay-runner', '1.0.0', { transport: 'stdio', bin, env });
+    if (transport === 'stdio' || transport === 'ws') {
+      c = new CodexClient(null, 'rora-relay-runner', '1.0.0', { transport, bin, env, endpoint: transport === 'ws' ? wsEndpoint(this.cfg) : null });
       const init = await c.connect();
       this.codexVersion = (init.userAgent || '').split(' ')[0].split('/')[1] || 'unknown';
     } else {
@@ -144,6 +145,8 @@ class Runner {
       this.codexVersion = d.version;
     }
     this.transport = transport;
+    // Only a stdio server, or a ws server this runner had to start fresh, means earlier in-flight turns died with it.
+    this.serverIsFresh = transport === 'stdio' || (transport === 'ws' && !c.reused);
     // Process Codex events strictly in arrival order; concurrent handlers could let a stale status update
     // overwrite a newer one (seen in testing: an approval-status update landing after turn/completed).
     this.eventChain = Promise.resolve();
@@ -154,7 +157,7 @@ class Runner {
     c.on('close', () => { if (this.codex === c) { log('codex connection closed'); this.codex = null; this.staleApprovals('codex connection closed'); } });
     c.gen = this.gen = (this.gen || 0) + 1; // request ids are only unique per connection
     this.codex = c;
-    log(`connected to codex app-server ${this.codexVersion} via ${this.transport}`);
+    log(`connected to codex app-server ${this.codexVersion} via ${this.transport}${transport === 'ws' ? (c.reused ? ' (reused server)' : ' (started server)') : ''}${threadAccess(this.cfg).sandbox ? ', full access for managed threads' : ''}`);
     return c;
   }
 
@@ -209,7 +212,12 @@ class Runner {
     // Owner approval relay: the request is shown on the dashboard with its exact content; the runner answers
     // ONLY with the decision the owner clicks (accept once / decline / cancel). Nothing is auto-approved.
     const relayable = ['item/commandExecution/requestApproval', 'item/fileChange/requestApproval'];
-    if (this.cfg.approval_relay === false || !relayable.includes(r.method)) return;
+    if (this.cfg.approval_relay === false || !relayable.includes(r.method)) {
+      await this.blocker(`unrelayable:${a.id}:${this.gen}:${r.id}`, a.batch_id,
+        `Codex on ${os.hostname()} is asking "${r.method}" in task ${a.task_id}. The dashboard cannot answer this kind of request.`,
+        'Interrupt the turn (participant Details → Interrupt turn). To avoid these prompts, set "codex_full_access": true in this machine\'s relay config and restart its runner.');
+      return;
+    }
     const cut = (v, n) => (v == null ? null : String(typeof v === 'string' ? v : JSON.stringify(v)).slice(0, n));
     const summary = { command: cut(pr.command, 2000), cwd: cut(pr.cwd, 300), reason: cut(pr.reason, 500), network: cut(pr.networkApprovalContext, 500),
       files: pr.changes && typeof pr.changes === 'object' ? Object.keys(pr.changes).slice(0, 30).map((f) => f.slice(0, 300)) : (pr.grantRoot ? [cut(pr.grantRoot, 300)] : null), host: os.hostname() };
@@ -257,7 +265,7 @@ class Runner {
     // One owner notification per approval wait (status flag and server request describe the same wait).
     await this.blocker(`approval:${a.id}:a${a.attempt}`, a.batch_id,
       `Codex on ${os.hostname()} is waiting for approval in task ${a.task_id} (${what.slice(0, 200)}).`,
-      `Answer it on the dashboard (Waiting on you), or in Codex on that machine where the daemon is used. The runner only relays your explicit decision.`);
+      `If the request appears under Owner attention, answer it there; otherwise follow the accompanying blocker. The runner only relays your explicit decision.`);
   }
 
   // ---------- reconciliation after a crash, restart or lost connection ----------
@@ -266,17 +274,17 @@ class Runner {
     for (const e of open) {
       if (!e.thread_id || !e.attempt_id) { this.setExec(e.id, { state: 'scheduled', detail: 'recovered: turn was never started' }); continue; }
       let turn = null;
-      try { await this.codex.resumeThread(e.thread_id).catch(() => {}); turn = await this.codex.findExecutionTurn(e.thread_id, e.attempt_id); }
+      try { await this.codex.resumeThread(e.thread_id, threadAccess(this.cfg)).catch(() => {}); turn = await this.codex.findExecutionTurn(e.thread_id, e.attempt_id); }
       catch (err) { this.setExec(e.id, { state: 'blocked', detail: `reconcile failed: ${err.message}` });
         await this.blocker(`reconcile:${e.id}`, e.batch_id, `Could not determine the outcome of ${e.task_id} (${e.id}) after a restart.`, 'Inspect the Codex thread, then post the outcome or resolve this blocker to allow a fresh scheduling decision.'); continue; }
       if (!turn) { this.setExec(e.id, { state: 'scheduled', detail: 'recovered: Codex has no turn for this attempt, safe to dispatch' }); log(`reconcile ${e.id}: no turn found -> rescheduled`); continue; }
-      if (turn.status === 'inProgress' && this.transport === 'stdio') {
-        // A stdio app-server died with the previous runner, so this turn cannot still be running; settle it as interrupted.
+      if (turn.status === 'inProgress' && this.serverIsFresh) {
+        // The app-server that ran this turn died with the previous runner, so it cannot still be running; settle it as interrupted.
         await this.codex.interrupt(e.thread_id, turn.id).catch(() => {});
         turn = Object.assign({}, turn, { status: 'interrupted' });
       }
       if (turn.status === 'inProgress') {
-        await this.codex.resumeThread(e.thread_id).catch(() => {}); // re-subscribe; do NOT start anything new
+        await this.codex.resumeThread(e.thread_id, threadAccess(this.cfg)).catch(() => {}); // re-subscribe; do NOT start anything new
         this.setExec(e.id, { turn_id: turn.id, detail: 'reattached to in-progress turn after restart' });
         log(`reconcile ${e.id}: turn ${turn.id} still in progress -> reattached`);
         continue;
@@ -416,12 +424,12 @@ class Runner {
     // Managed session per batch; created fresh, never adopted from an interactive session.
     let sess = this.db.prepare('SELECT * FROM sessions WHERE batch_id=?').get(m.batch_id);
     if (!sess) {
-      const r = await this.codex.startThread({ cwd: wt, developerInstructions: `${brief || ''}\n\n[Managed by rora-relay for batch ${m.batch_id}. Only the runner starts turns in this thread; do not use it interactively.]` });
+      const r = await this.codex.startThread({ cwd: wt, access: threadAccess(this.cfg), developerInstructions: `${brief || ''}\n\n[Managed by rora-relay for batch ${m.batch_id}. The runner starts turns in this thread; the owner may watch it with "relay watch".]` });
       this.db.prepare('INSERT INTO sessions(batch_id,thread_id,created_at) VALUES (?,?,?)').run(m.batch_id, r.thread.id, new Date().toISOString());
       sess = this.db.prepare('SELECT * FROM sessions WHERE batch_id=?').get(m.batch_id);
       log(`created managed thread ${r.thread.id} for ${m.batch_id}`);
     } else {
-      const r = await this.codex.resumeThread(sess.thread_id);
+      const r = await this.codex.resumeThread(sess.thread_id, threadAccess(this.cfg));
       if (r.thread && r.thread.status && r.thread.status.type === 'active') {
         await this.blocker(`session-busy:${sess.thread_id}`, m.batch_id, `managed thread ${sess.thread_id} is active but no runner execution owns it (interactive use?).`, 'Stop interactive use of the managed thread; the runner waits.'); return;
       }

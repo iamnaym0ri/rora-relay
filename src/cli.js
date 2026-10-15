@@ -7,6 +7,7 @@
 //    relay inbox [--after N]            print recent group messages
 //    relay ack <message-id> [received|processed]
 //    relay check-go <action> --exec <execution-id>
+//    relay watch [--batch ID] [--wait] [--print]   open the Codex CLI on this machine's live managed session
 //  Owner (needs --admin-token-file or RELAY_ADMIN_TOKEN, and --board URL or config):
 //    relay admin status | pause [global|server|android|imac] | resume [...] | stop-batch <id>
 //    relay admin start-batch <BATCH-ID> <brief.md>      post a brief; all three agents start their part
@@ -21,6 +22,7 @@ const { loadConfig, BoardClient, expand } = require('./lib/client');
 const ops = require('./ops');
 const { newId, SCHEMA_VERSION } = require('./lib/contract');
 const { validateManifest } = require('./lib/gates');
+const { watchArgs, wsEndpoint } = require('./lib/codex');
 
 const argv = process.argv.slice(2);
 const opt = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : undefined; };
@@ -55,7 +57,8 @@ async function doctor() {
   if (transport === 'daemon') {
     const d = sh(cfg.codex_bin || 'codex', ['app-server', 'daemon', 'version']);
     add('codex app-server daemon', Boolean(d && /"status":"running"/.test(d)), d ? d.split('\n').pop() : 'not running (the runner starts it)');
-  } else add('codex transport', true, 'stdio (runner owns its app-server; Windows mode)');
+  } else add('codex transport', true, transport === 'ws' ? `ws (runner-owned app-server on ${wsEndpoint(cfg).url}; "relay watch" attaches)` : 'stdio (runner owns its app-server; nothing can attach)');
+  add('managed-thread access', true, cfg.codex_full_access === true ? 'full access: no approval prompts, no sandbox' : "this machine's Codex config (approval prompts may appear)");
   const ts = sh('tailscale', ['status', '--self', '--json']);
   add('tailscale', Boolean(ts), ts ? `self ${(JSON.parse(ts).Self || {}).HostName || ''} online=${(JSON.parse(ts).Self || {}).Online}` : 'tailscale CLI not found or not logged in');
   for (const [label, p] of Object.entries(cfg.worktrees || {})) {
@@ -68,9 +71,49 @@ async function doctor() {
   process.exitCode = checks.every((c) => c.ok) ? 0 : 1;
 }
 
+// Attach a Codex CLI to the runner's managed session on this machine, so the owner can watch each turn live
+// (and steer it if needed). It does not start work; the runner still decides when a turn starts.
+async function watch() {
+  const cfg = loadConfig(opt('config'));
+  const transport = cfg.codex_transport || (process.platform === 'win32' ? 'stdio' : 'daemon');
+  if (transport === 'stdio') throw new Error('this runner uses the stdio transport, which a Codex CLI cannot attach to; set "codex_transport": "ws" in the relay config and restart the runner');
+  const { DatabaseSync } = require('node:sqlite');
+  const file = path.join(cfg.state_dir, 'runner.sqlite');
+  const find = () => {
+    if (!fs.existsSync(file)) return null;
+    const db = new DatabaseSync(file, { readOnly: true });
+    try { // a session is attachable once its first turn has started (Codex has written it to disk)
+      return db.prepare(`SELECT s.batch_id, s.thread_id FROM sessions s WHERE (? IS NULL OR s.batch_id = ?)
+        AND EXISTS (SELECT 1 FROM executions e WHERE e.thread_id = s.thread_id AND e.turn_id IS NOT NULL) ORDER BY s.created_at DESC LIMIT 1`).get(opt('batch') ?? null, opt('batch') ?? null) || null;
+    } finally { db.close(); }
+  };
+  let s = find();
+  if (!s && argv.includes('--wait')) {
+    console.error('Waiting for this runner to start its first turn' + (opt('batch') ? ` in ${opt('batch')}` : '') + '…');
+    while (!(s = find())) await new Promise((r) => setTimeout(r, 3000));
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  if (!s) { console.error('No managed session yet: it is created when this machine starts its first task. Use --wait to open it as soon as it exists.'); process.exitCode = 3; return; }
+  const env = Object.assign({}, process.env, cfg.codex_home ? { CODEX_HOME: expand(cfg.codex_home) } : {});
+  for (const k of ['RELAY_TOKEN', 'RELAY_ADMIN_TOKEN', 'RELAY_OWNER_WEBHOOK']) delete env[k];
+  const tokenEnv = 'RORA_RELAY_CODEX_WS_TOKEN';
+  const ep = transport === 'ws' ? wsEndpoint(cfg) : null;
+  if (ep) env[tokenEnv] = ep.token;
+  const args = watchArgs({ transport, url: ep && ep.url, threadId: s.thread_id, tokenEnv });
+  const bin = cfg.codex_bin || 'codex';
+  console.error(`Batch ${s.batch_id}, thread ${s.thread_id}. Turns the runner starts appear here live. Typing here steers the agent; leave it to the board unless you mean to.`);
+  if (argv.includes('--print')) return print([bin, ...args].join(' '));
+  const win = process.platform === 'win32';
+  const q = (x) => (win && /\s/.test(x) && !/^".*"$/.test(x) ? `"${x}"` : x);
+  const { spawn } = require('node:child_process');
+  const child = spawn(q(bin), args, { stdio: 'inherit', env, shell: win });
+  await new Promise((r) => child.on('exit', (code) => { process.exitCode = code ?? 0; r(); }));
+}
+
 async function main() {
   const cmd = pos[0];
   if (cmd === 'doctor') return doctor();
+  if (cmd === 'watch') return watch();
   if (cmd === 'admin') {
     const a = adminClient(); const sub = pos[1];
     if (sub === 'status') return print(await a.req('GET', '/v1/status'));
@@ -114,7 +157,8 @@ async function main() {
   if (cmd === 'inbox') return print(await ops.readInbox(cfg, { after: Number(opt('after') || 0), limit: Number(opt('limit') || 30) }));
   if (cmd === 'ack') return print(await ops.acknowledge(cfg, { message_id: pos[1], stage: pos[2] || 'received' }));
   if (cmd === 'check-go') { const r = await ops.checkGo(cfg, { action: pos[1], execution_id: opt('exec') }); print(r); process.exitCode = r.go ? 0 : 3; return; }
-  console.error(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 18).join('\n').replace(/^\/\/ ?/gm, ''));
+  const lines = fs.readFileSync(__filename, 'utf8').split('\n').slice(2);
+  console.error(lines.slice(0, lines.findIndex((l) => !l.startsWith('//'))).join('\n').replace(/^\/\/ ?/gm, ''));
   process.exitCode = 2;
 }
 main().catch((e) => { console.error(`relay: ${e.message}`); process.exitCode = 1; });

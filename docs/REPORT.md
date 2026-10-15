@@ -39,7 +39,7 @@ The hard part — waking Codex reliably, gating on exact commits, semantic dedup
 |---|---|---|---|---|---|---|
 | MCP Agent Mail | None: agents poll `fetch_inbox` (model turns while idle) | Self-hosted HTTP, bearer/JWT | Inbox, acks, git archive; no dependency gating or execution ownership | Neutral | Python 3.14, uv, git archive; free | Runner, wake-up, gates, recovery, pause |
 | NATS JetStream + runners | None (transport only) | Self-hosted, own auth | Durable, ack/redelivery; dedup only by message id within a window (default 2 min) | Neutral | Extra server; free | Runner, gates, semantic dedup, dashboard, recovery |
-| **Custom board + runners (chosen)** | Runner calls `thread/start` / `turn/start` | Board binds only a Tailscale address; per-machine revocable tokens | SQLite, idempotent ids, semantic keys, per-recipient delivery, reconcile by turn marker | Never overrides sandbox/approval policy; relays only your explicit decision | 1 service + 3 runners; free | — |
+| **Custom board + runners (chosen)** | Runner calls `thread/start` / `turn/start` | Board binds only a Tailscale address; per-machine revocable tokens | SQLite, idempotent ids, semantic keys, per-recipient delivery, reconcile by turn marker | Uses the machine's sandbox/approval policy unless that machine opts in to full access (`codex_full_access`); relays only your explicit decision | 1 service + 3 runners; free | — |
 
 Also rejected: `codex exec resume` as the wake mechanism. It's documented and supported, but it is designed for unattended runs (no human approval waits), and a killed runner kills the turn.
 
@@ -53,7 +53,7 @@ Also rejected: `codex exec resume` as the wake mechanism. It's documented and su
 
 Board address: not hardcoded (your old `100.70.158.44` is a Windows-host address and only a clue). The board refuses to bind anything except a Tailscale address (or loopback with an explicit flag for the `tailscale serve` fallback).
 
-Laptop note: runner-started turns run in the runner's own app-server, so they don't appear in the VS Code chat you type into. Watch on the dashboard. Don't type into a managed thread from elsewhere.
+Laptop note: runner-started turns run in the runner's own app-server, so they don't appear in the VS Code Codex panel. Watch them in the Codex CLI with `relay watch` (all three machines), and use the board for anything you'd have relayed.
 
 ## Versions inspected
 

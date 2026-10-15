@@ -4,6 +4,8 @@
   "token_file": "~/.config/rora-relay/token",
   "state_dir": "~/.local/state/rora-relay",
   "codex_bin": "codex",
+  "codex_transport": "daemon",
+  "codex_full_access": false,
   "worktrees": {
     "relay-smoke": "/ABSOLUTE/PATH/rora-relay-smoke",
     "rora": "/ABSOLUTE/PATH/rora-runner-worktree"

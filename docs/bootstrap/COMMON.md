@@ -79,4 +79,4 @@ cd ~/rora-relay && node src/cli.js doctor
 
 Every check should be `"ok": true` except possibly the daemon (the runner starts it). Then install the service from your machine-specific injection and confirm the runner appears on the dashboard (owner checks) or via its log line `connected to codex app-server <version>`.
 
-Do not change your Codex sandbox or approval settings for this. The runner never overrides them and never answers approval prompts.
+Do not change your Codex sandbox or approval settings for this. The runner uses them unless this machine's relay config sets `"codex_full_access": true` (owner's choice, see OWNER.md). It never answers approval prompts on its own.

@@ -16,6 +16,10 @@ relay admin register-manifest manifests/smoke-test.json --board http://<ip>:7311
 relay admin request SMOKE-1 1 smoke-start android "start smoke test" --board http://<ip>:7311
 ```
 
+To watch each agent work, run `node ~/rora-relay/src/cli.js watch --wait` on each machine first (OWNER.md, "Watching the agents live").
+
+To rerun after a stopped attempt, register a copy under a new batch id, for example `sed 's/"SMOKE-1"/"SMOKE-2"/' manifests/smoke-test.json > /tmp/smoke-2.json`, then use `SMOKE-2` in both commands.
+
 Then do nothing. Watch the dashboard group thread:
 
 1. `owner: request smoke-start` → laptop runner starts a Codex turn (`publish-fixture`) → `android: source-ready fixture-source` with a commit on `smoke/<execution-id>` of the rora-relay repo.

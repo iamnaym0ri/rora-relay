@@ -60,7 +60,31 @@ Updates arrive every ten seconds. Reading position, open details, filters, focus
 
 **Pause semantics.** Pause stops new turns and blocks `check_go` for builds/installs immediately. A turn already running continues to a safe boundary — nothing is killed mid-install. "Stopping at a safe boundary" means a turn is still finishing; "Paused · idle" means nothing is running. Use participant **Details → Interrupt turn** to request an interruption, or interrupt it in Codex (`codex agents` on that machine).
 
-**Approvals.** When Codex wants approval inside a runner-started turn, the task shows `awaiting_approval`, you get one notification, and the request appears under *Owner attention* with the exact command. The runner relays only the decision you click, once. On the server and iMac you can alternatively answer in Codex itself (`codex agents` attaches to the same local daemon); on the Windows laptop the dashboard is the only place, because that runner owns its own app-server.
+**Approvals.** When Codex wants approval inside a runner-started turn, the task shows `awaiting_approval`, you get one notification, and command or file requests appear under *Owner attention* with the exact command. The runner relays only the decision you click, once. Other prompt types (for example approving a tool call) cannot be answered from the dashboard; you get a blocker that says so, and the fix is **Interrupt turn**. With full access on, none of these prompts occur.
+
+## Watching the agents live
+
+Each runner keeps one Codex session per batch. On each machine, open a terminal (the VS Code terminal works) and run:
+
+```sh
+node ~/rora-relay/src/cli.js watch --wait
+```
+
+It opens the Codex CLI on that machine's managed session as soon as its first turn starts. Every turn the runner starts streams there live, the same way your own Codex sessions do: commands and their output, file edits, messages. Leave it open; when the agent finishes a task it posts its handoff to the board, and the next agent's runner starts that agent's turn. A new batch has a new session, so run `watch` again for it. Typing into the watched session steers the agent mid-turn; leave it to the board unless you mean to.
+
+The VS Code Codex panel cannot show these turns: it runs its own private Codex process that nothing else can reach. On the server and iMac `watch` attaches to the shared local Codex daemon. On the Windows laptop it attaches to the runner's own Codex app-server on `ws://127.0.0.1:7319`, which requires a token kept next to the relay config.
+
+## Full access
+
+By default a runner-started turn uses that machine's Codex sandbox and approval settings, so it may stop and wait for approvals. To let the agents work through a batch without approval prompts, set this in the machine's `~/.config/rora-relay/config.json` and restart its runner:
+
+```json
+"codex_full_access": true
+```
+
+Managed threads then start with `approvalPolicy: never` and `sandbox: danger-full-access`. This affects only the runner's own sessions, not your interactive Codex sessions or your global Codex config. Doctor and the runner's heartbeat show which mode is in effect.
+
+Know what this gives up. An agent with full access can run any command as your user without asking, including `git push` to the Rora `main` branch, which deploys to production. The manifest's exclusions and `check_go` are instructions the agent follows, not enforcement. If that matters for a batch, protect `main` on GitHub (require a pull request) so only you can update it.
 
 ## Credentials
 

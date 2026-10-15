@@ -37,7 +37,8 @@ Copy-Item config.example.json "$HOME\.config\rora-relay\config.json"
 Edit `config.json` (use forward slashes or escaped backslashes in paths):
 
 - `"role": "android"`, `"board_url": "http://<board address>:7311"` (from the server evidence)
-- `"codex_transport": "stdio"` — on native Windows the runner starts its own `codex app-server` over stdio
+- `"codex_transport": "ws"`: on native Windows the runner starts its own `codex app-server` on `ws://127.0.0.1:7319` (loopback, token-protected), so `relay watch` can attach a Codex CLI to it. Change the port with `"codex_ws_port"`.
+- `"codex_full_access": true` only if the owner wants runner-started turns to run without approval prompts or a sandbox (see OWNER.md, "Full access").
 - `"codex_bin"`: the full path printed by `where.exe codex` (e.g. `C:/Users/<you>/AppData/Roaming/npm/codex.cmd`)
 - `"state_dir": "~/.local/state/rora-relay"`, `worktrees.relay-smoke`: `C:/Users/<you>/rora-relay-smoke`
 
@@ -66,12 +67,12 @@ node src\cli.js doctor
 powershell -ExecutionPolicy Bypass -File $HOME\rora-relay\deploy\windows\install-runner-task.ps1
 ```
 
-Expected log line: `connected to codex app-server <version> via stdio`.
+Expected log line: `connected to codex app-server <version> via ws (started server)`. After a runner restart it says `(reused server)`.
 
 Notes for the owner:
-- On Windows the runner owns its Codex app-server, so turns it starts do **not** appear in the VS Code Codex chat you type into. Watch progress on the dashboard. Don't send messages into a runner-managed thread from another Codex window (that would be a second writer).
-- If the runner restarts mid-turn (reboot, crash), that turn is interrupted. On restart it is reconciled: retried only if nothing had been changed yet, otherwise you get a blocker.
-- Approval prompts from runner-started turns appear on the dashboard (**Approve once / Decline / Decline + stop**). Nothing is approved automatically.
+- Runner-started turns run in the runner's own Codex app-server, not in the VS Code Codex panel (it runs a private app-server that nothing else can reach). To watch them live, run `node $HOME\rora-relay\src\cli.js watch --wait` in a terminal (the VS Code terminal works). It opens the Codex CLI on the managed session.
+- The app-server outlives a runner restart, so a running turn continues and the restarted runner reattaches. After a reboot the server is new, and an interrupted turn is reconciled: retried only if nothing had been changed yet, otherwise you get a blocker.
+- Without full access, command and file approvals from runner-started turns appear on the dashboard (**Approve once / Decline / Decline + stop**). Other kinds of prompts, such as approving a tool call, cannot be answered there. You get a blocker telling you to interrupt the turn. Nothing is approved automatically.
 - The laptop must be awake and logged in for Android work and USB installs. Report the sleep setting (`powercfg /query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE`).
 
 ## Evidence to return
