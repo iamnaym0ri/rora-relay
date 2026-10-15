@@ -458,7 +458,7 @@ function checkBind(addr) {
   throw new Error(`refusing to bind ${addr}: use this machine's Tailscale IP (tailscale ip -4), never 0.0.0.0 or a LAN/public address`);
 }
 
-const DASHBOARD_HTML = fs.readFileSync(path.join(__dirname, 'dashboard.html'), 'utf8');
+const DASHBOARD_HTML = require('./dashboard-page')();
 
 if (require.main === module) {
   const cmd = process.argv[2];

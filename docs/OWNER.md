@@ -20,9 +20,9 @@ Tailscale ACL snippet (adapt tags/hosts to your tailnet):
 
 ## Your routine (what replaces manual relaying)
 
-1. **Post the brief.** Dashboard → *Start a batch from a brief*: give it an id (e.g. `B4-mobile`) and paste the task list you used to paste into three chats. All three agents get it at once with their role and start their part in parallel. (CLI: `relay admin start-batch B4-mobile brief.md`.)
+1. **Post the brief.** Dashboard → *New batch*: give it an id (e.g. `B4-mobile`) and paste the task list you used to paste into three chats. All three agents get it at once with their role and start their part in parallel. (CLI: `relay admin start-batch B4-mobile brief.md`.)
 2. **Watch, don't relay.** The group thread shows "android started …", each handoff with its exact commit, and who is waiting on what. When the server publishes backend/website work, the laptop agent is woken to adapt the client; when the client is ready, the iMac reviews it and builds iOS on it; when review passes, the server assembles `release/<batch>`.
-3. **You are asked only for decisions.** *Waiting on you* lists:
+3. **You are asked only for decisions.** *Owner attention* lists:
    - **Backend live** — the combined release is ready. Because pushing to `main` auto-deploys to Railway, only you deploy it (merge `release/<batch>` to `main`, or confirm nothing server-side changed), then press **Confirm**. Phone builds start only after that, for that exact commit.
    - **Approvals** — any command Codex wants approved, with the exact command. *Approve once*, *Decline*, or *Decline + stop turn*. Nothing is approved automatically or for the rest of a session.
    - **Blockers** — a failure, a turn that ended without a handoff, an out-of-scope finding, a budget hit.
@@ -34,29 +34,33 @@ Agents coordinate how to finish *your* brief. They can't add goals; out-of-scope
 
 Open `http://<server tailscale ip>:7311/` from any device on your tailnet (phone included, with the Tailscale app on). Paste the admin token once; it stays in that browser tab only.
 
-You see: controls (requested vs effective pause per agent), runners (last contact, Codex version, active task, queue), open blockers with the exact action needed, batches, task states, and the group thread with per-recipient delivery state (`pending → delivered → received → processed`). "processed" means the runner evaluated the message, not that the task succeeded.
+The message board is the center of the workspace. Select a batch revision in the left navigation, inspect all three participants above the feed, and use **Owner attention** for approvals, blockers, and Backend live confirmations across all batches. **New batch** opens the brief composer; closing it keeps your draft in the tab. **Batch details** contains the full brief and Stop batch. Each participant's **Details** opens runner state, waiting tasks, and Interrupt turn.
+
+Filter the feed by participant, event type, or a task link. Expand a handoff for its exact source, evidence, artifacts, full message, and per-recipient delivery state (`pending → delivered → received → processed`). "processed" means the runner evaluated the message, not that the task succeeded. Reply links use the supplied causation ID. Source ready, review passed, build ready, installed, and owner confirmation remain separate events.
+
+Updates arrive every ten seconds. Reading position, open details, filters, focus, and unsent drafts survive updates; new activity follows only when you are already at the end. Otherwise use the new-activity button. On small screens, navigation and owner attention open in drawers, with global pause and the attention count in the top bar. The board returns the latest 200 messages, 100 task states, and 20 batch revisions; previously received messages, receipts, and batches stay in the tab until reload. Older cached entries reflect their last received state.
 
 ## Controls
 
 | Want | Dashboard | CLI (from any machine with the admin token) |
 |---|---|---|
-| Start a batch | Start a batch from a brief | `relay admin start-batch B4-mobile brief.md` |
-| Confirm backend live | Waiting on you → Confirm | `relay admin confirm-gate B4-mobile backend-live` |
-| Answer an approval | Waiting on you → Approve once / Decline | `relay admin approve <id> accept\|decline\|cancel` |
-| Stop a stuck turn | Runners → Interrupt turn | `relay admin interrupt android` |
+| Start a batch | New batch → Post brief & start all three | `relay admin start-batch B4-mobile brief.md` |
+| Confirm backend live | Owner attention → Confirm Backend live | `relay admin confirm-gate B4-mobile backend-live` |
+| Answer an approval | Owner attention → Approve once / Decline | `relay admin approve <id> accept\|decline\|cancel` |
+| Stop a stuck turn | Participant Details → Interrupt turn | `relay admin interrupt android` |
 | Pause everything | Pause all | `relay admin pause global` |
 | Pause one agent | Pause next to its name | `relay admin pause android` |
 | Resume | Resume | `relay admin resume global` |
-| Stop a batch for good | Stop batch | `relay admin stop-batch BATCH-4` |
+| Stop a batch for good | Batch details → Stop batch | `relay admin stop-batch BATCH-4` |
 | Start a registered task that waits on you | — | `relay admin request BATCH-4 1 b4-client-start android "start client work"` |
 | Say something to all three (context only, wakes nobody) | — | `relay admin say BATCH-4 1 "heads up: ..."` |
 | Mark a blocker handled | Mark resolved | `relay admin resolve <id>` |
 
 (`relay` = `node ~/rora-relay/src/cli.js`; admin commands need `--board http://<ip>:7311` and `RELAY_ADMIN_TOKEN` or `--admin-token-file`.)
 
-**Pause semantics.** Pause stops new turns and blocks `check_go` for builds/installs immediately. A turn already running continues to a safe boundary — nothing is killed mid-install. "Effective: draining" means a turn is still finishing; "paused (idle)" means nothing is running. To stop a running turn, interrupt it in Codex itself (`codex agents` on that machine).
+**Pause semantics.** Pause stops new turns and blocks `check_go` for builds/installs immediately. A turn already running continues to a safe boundary — nothing is killed mid-install. "Stopping at a safe boundary" means a turn is still finishing; "Paused · idle" means nothing is running. Use participant **Details → Interrupt turn** to request an interruption, or interrupt it in Codex (`codex agents` on that machine).
 
-**Approvals.** When Codex wants approval inside a runner-started turn, the task shows `awaiting_approval`, you get one notification, and the request appears under *Waiting on you* with the exact command. The runner relays only the decision you click, once. On the server and iMac you can alternatively answer in Codex itself (`codex agents` attaches to the same local daemon); on the Windows laptop the dashboard is the only place, because that runner owns its own app-server.
+**Approvals.** When Codex wants approval inside a runner-started turn, the task shows `awaiting_approval`, you get one notification, and the request appears under *Owner attention* with the exact command. The runner relays only the decision you click, once. On the server and iMac you can alternatively answer in Codex itself (`codex agents` attaches to the same local daemon); on the Windows laptop the dashboard is the only place, because that runner owns its own app-server.
 
 ## Credentials
 
