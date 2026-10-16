@@ -1,50 +1,52 @@
-# Owner attention for MAIN-B4: what exists, what is prepared, what you choose
+# Owner attention for MAIN-B4: audible alarm on the owner's Windows laptop
 
-The owner wants:
-- one alert for each new actionable blocker or decision;
-- one alert at final delivery;
-- each with a batch/task reference and a link back to the private dashboard.
+Owner decision D3 (`decisions.md`): alerts ring on the laptop. ntfy is not used: no server, account or topic was created, and the public `rora-watchdog` topic is never used.
 
-Routine progress stays on the board.
+## What alerts and what does not
 
-## What exists today (relay `062600c`, deployed)
+| Event (board) | Alarm on the laptop? |
+|---|---|
+| **Actionable blocker**: no handoff, failed after side effects, agent reported blocked, worktree or brief mismatch, turn or cycle budget exhausted, session busy, reconcile failed, a turn **stalled** at twice its budget | **yes** |
+| **Owner decision waiting**: an owner gate became pending, e.g. **Backend live** for a new combined R | **yes** |
+| **Final delivery**: the batch completed (server `batch-verified`) | **yes** |
+| Approval request (none occur under full access) | yes |
+| A turn past its 180-minute budget but still running | no: a notice on the dashboard only |
+| Routine progress (task started, handoffs, reviews) | no: the board only |
 
-- **Dashboard:** `http://100.101.215.2:7311/`, tailnet-only. The *Owner attention* panel shows blockers, approval requests and pending owner gates such as **Backend live**. This works only while you have the dashboard open.
-- **Push alerts:** the board can POST to `RELAY_OWNER_WEBHOOK` (an ntfy-style URL), but **no webhook is configured** on this board. When configured, it alerts:
-  - for every new blocker, including turn-timeout and budget blockers;
-  - for every approval request (none occur under full access).
+## How it works
 
-  It sends the full blocker text. There is no link, and failed deliveries are not retried.
-- **Not alerted at all:**
-  - a pending owner gate (Backend live for a new combined R);
-  - final delivery (batch complete).
-- **Lost alerts:** if the runner can't reach the board at the moment it raises a blocker, that blocker is lost (limit L5 in `workflow.md`).
+1. **Board** (relay main after the rollout).
+   - Every owner-attention event is recorded once per key in the `notifications` table. Duplicates are suppressed at the source: the same unresolved blocker, the same gate and commit, or the same completion is never recorded twice.
+   - `GET /v1/owner/attention?after=<seq>` serves the events, read-only, to any enrolled identity. Each event carries its kind, a short reference, the full reason and whether it is **still open**:
+     - a blocker: not yet resolved;
+     - a gate: still pending;
+     - a delivery: open until you acknowledge it.
+   - Reading the feed changes nothing on the board and does not count as runner contact.
+2. **Laptop notifier** (`deploy/windows/notifier/rora-relay-notifier.ps1`).
+   - A scheduled task starts it at logon. It runs hidden, with a tray icon, and keeps working with the dashboard and every terminal closed, while Windows is logged in and awake.
+   - It polls the feed every 15 s using **the laptop's existing relay credential** (the relay config's `token_file`), read per request and never shown or logged. It uses no Codex model turns.
+   - **On an alarm event** it shows an always-on-top window with:
+     - the kind (ACTION NEEDED / DECISION NEEDED / DELIVERED) and the full reason;
+     - "Open the dashboard: http://100.101.215.2:7311/";
+     - buttons: **Silence / Acknowledge**, **Snooze 15 min**, **Snooze 1 hour**, **Open dashboard**.
+   - **Sound:** it plays `C:\Windows\Media\Alarm01.wav` at the current volume and never changes the system volume. If the laptop is muted, the window still appears.
+   - **Bounded repetition:** each alert rings for 2 minutes, then again after 10 minutes, at most 3 times. After that the window stays up, silent. Snooze silences for the period, then rings again within the same bound.
+   - **Stops by itself** when the item is handled elsewhere (blocker resolved, gate confirmed).
+   - **Duplicate suppression on the laptop:** acknowledged keys are remembered for 14 days in `%LOCALAPPDATA%\rora-relay-notifier\state.json`, together with the feed cursor.
+   - **Acknowledge silences the alarm only.** The notifier never writes to the board: it never resolves a blocker, confirms Backend live, approves anything or retries a task.
+3. **Log:** `%LOCALAPPDATA%\rora-relay-notifier\notifier.log` records alerts, rings, acknowledgements and outages. It contains no secrets.
 
-So today, with the dashboard closed, you would hear nothing. **Do not rely on dashboard-only attention for an unattended batch.**
+## Verification
 
-## Prepared fix (relay branch `fix/main-b4-owner-attention`, not deployed)
+- **On the server:** the board side is covered by `test/owner-attention.test.js`.
+  - Alarm vs notice kinds, still-open state, long-poll, deduplication.
+  - The feed is authenticated and has no side effects.
+  - The notifier's `-Check` mode was run against a throwaway local board: feed read OK; a wrong credential is refused with 401; the token never appears in the log.
+- **On the laptop:** the setup session installs the task and runs `-Test`. That rings one clearly labelled **TEST** alarm, and you click **I heard it**; the log and `test-result.txt` record your acknowledgement.
+  - The "Acknowledge" click is recorded locally.
+  - Hearing the sound is something only you can confirm.
 
-- **Board, alerts:**
-  - one alert per new blocker, deduplicated by blocker key (unchanged);
-  - **one alert per owner gate that becomes pending** (per gate and commit), for example "MAIN-B4: Backend live needed for R `abc123…`";
-  - **one alert when a batch completes**.
-
-  Each alert is recorded in a new `notifications` table, so a board restart or repeated evaluation never sends it twice.
-- **Board, alert content:**
-  - **Minimal detail by default** (`RELAY_NOTIFY_DETAIL=minimal`): kind, batch, task or gate, blocker id, and the dashboard link from `RELAY_DASHBOARD_URL`. Blocker and command text is left out, so a third-party relay never carries task details.
-  - `RELAY_NOTIFY_DETAIL=full` restores the full text.
-  - ntfy's `Click` header opens the dashboard.
-- **Runner:** blockers and final task statuses that could not be delivered are queued in the runner's state database and retried every loop until the board accepts them. Board-side dedup by key makes retries safe.
-- **Owner retry:** `relay admin retry <role> <execution-id>` re-runs a blocked task with the same inputs once you have fixed the cause (limit L1). No dashboard button is included, because the dashboard UI belongs to a separate session.
-- **Deploying the fix** means a fast-forward of the relay service checkout plus a restart of the board and of each runner, at an idle boundary and before launch. That is a runtime change, so it waits for your approval. The steps are in `launch.md`.
-
-## Channel options (your choice; nothing has been created or sent)
-
-| Option | Bootstrap | Privacy | Limitation |
-|---|---|---|---|
-| **A. ntfy.sh with a long random topic** (recommended for size) | You install the ntfy app on your phone and subscribe to a topic name you generate (at least 32 random characters). Then set three `Environment=` lines on the board unit (`launch.md` step O3) and restart the board | The topic name is the only secret: anyone who knows it can read alerts. With minimal detail, alerts contain only batch/task references and a tailnet-only link | Delivery goes through a public third-party service, which keeps messages about 12 h. If the topic leaks, references leak, but no task content |
-| B. Self-hosted ntfy on the server (tailnet only) | Run an ntfy server container on the server and subscribe from the phone over Tailscale | Nothing leaves your tailnet | More setup. Alerts arrive only while the phone is on Tailscale |
-| C. Dashboard only | none | best | No alert while the dashboard is closed. Not suitable for unattended running |
-
-- Slack, Discord or Pushover need a JSON or form payload. The prepared fix sends ntfy-compatible plain text only, so those would need a small format option, which has not been prepared.
-- Until you choose a channel, check the dashboard at the milestones: Backend live, phone terms, and final report.
+## Limits
+- Alerts arrive only while the laptop is logged in, awake and on the tailnet. Events raised while it sleeps are fetched when it wakes; open ones still ring then.
+- If the board itself is unreachable, the tray tooltip says so and the log records it, but it does not alarm.
+- The optional webhook path (`RELAY_OWNER_WEBHOOK`) remains in the code and is **not configured**.

@@ -17,8 +17,10 @@ The launch steps are in `launch.md` and are owner-only. They are marked DO NOT R
 | `workflow.md` | the task graph, how each required flow is expressed, budgets and exhaustion, and the verified relay limits L1–L9 |
 | `notifications.md` | owner-attention capability, the prepared fix, and channel options |
 | `checkpoints/` | `TEMPLATE.md` plus each host's setup checkpoint (`server.md` here; android and imac publish theirs on `prep/main-b4-android` and `prep/main-b4-imac`) |
+| `decisions.md` | the owner's recorded decisions: fix rollout, dry-run waiver, laptop alarm instead of ntfy, standing phone terms, launch authorization, production stays separate |
 | `launch.md` | owner checklist and the launch block (DO NOT RUN UNTIL READY) |
 | `injections/laptop.md`, `injections/imac.md` | the local setup injections the owner sends to the laptop and iMac setup sessions |
+| `injections/rollout-laptop.md`, `injections/rollout-imac.md` | the relay rollout (fast-forward plus runner refresh), and on the laptop the owner alarm with one audible test |
 | `prep-report.md` | the preparation and launch-readiness report |
 | `pre-relay-primer.md` | Appendix B, verbatim, kept for reference |
 | `tools/role-files.js` | setup helper: installs and checks the role brief and the worktree mapping (read-only check mode) |

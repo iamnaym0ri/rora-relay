@@ -19,40 +19,23 @@ Everything below is the owner's to run. No agent registers the batch, sends the 
 - **O1. Test batches.**
   - ACCEPT-D5 is already stopped (03:31:54Z) and its blockers are resolved.
   - ACCEPT-D1 to D4 and SMOKE-2 are complete. SMOKE-1 is stopped. Nothing else to clean up.
-- **O2. Server GitHub access for the whole batch.** The server pushes through your SSH agent, which you loaded at 12:02 PDT for 12 h. Right before launch, in your own terminal on the server:
+- **O2. Server GitHub access: done.** You reloaded the SSH agent at about 05:15Z (`decisions.md` D7).
+  - If a server push later fails, the server publishes `blocked` naming this reload step.
+  - To check the agent:
 
-  ```sh
-  SSH_AUTH_SOCK=~/.ssh/rora-agent.sock ssh-add -t 24h ~/.ssh/id_ed25519
-  ```
+    ```sh
+    SSH_AUTH_SOCK=~/.ssh/rora-agent.sock ssh-add -l
+    ```
 
-  If `ssh-add -l` says "Connection refused", restart the agent first:
+  - If that says "Connection refused", start the agent again, then reload the key with a 24 h lifetime:
 
-  ```sh
-  rm -f ~/.ssh/rora-agent.sock; ssh-agent -a ~/.ssh/rora-agent.sock
-  ```
-
-  The laptop and iMac use their own GitHub credentials, as in SMOKE-2.
-- **O3. Owner alerts.** Without O3 there are no alerts while the dashboard is closed (`notifications.md`). Choose one:
-  - **a. Recommended:**
-    1. Approve the relay fix `fix/main-b4-owner-attention` (`b5b1f727`) for deployment (block R below).
-    2. Choose a channel: ntfy with a long random topic, for example.
-    3. On the server, run `systemctl --user edit rora-relay-board` and add:
-
-       ```ini
-       [Service]
-       Environment=RELAY_OWNER_WEBHOOK=https://ntfy.sh/<your-random-topic>
-       Environment=RELAY_NOTIFY_DETAIL=minimal
-       Environment=RELAY_DASHBOARD_URL=http://100.101.215.2:7311/
-       ```
-
-       Then run `systemctl --user restart rora-relay-board`.
-  - **b.** Run dashboard-only and check it at the milestones.
-- **O4. Dry-run brief.** `SMOKE-TEST.md` asks for one dry run through the standard workflow before Batch 4. Choose one; no waiver is assumed:
-  1. **Run it as documented.** It pushes `batch/` and `release/` branches to the Rora repo.
-  2. **Run an equivalent against relay fixtures** (the rora-relay repo, a harmless one-line change per role) using `MAIN-B4.json` with the batch id changed. That exercises this exact task graph on the real hosts without touching Rora.
-  3. **Waive it**, with the accepted evidence: SMOKE-2 (three real automatic turns) and ACCEPT-D1–D5 (dedup, queueing, pause, failure ≠ completion, restart on ws and daemon) on the real hosts, plus `test/main-b4-flow.test.js` for this manifest's gates.
-     - **Residual limit:** the 27-task graph, real review/correction loops, assembly, Backend live and phone release have never run end to end on the real hosts. The first real occurrence of each is in Batch 4 itself.
-- **O5. Standing phone availability.** This is the single phone question. Write the terms once; they are sent with the `phones-available` request (L5). For example: "Install in place when the phone is connected, unlocked and not in use, any time between 09:00 and 23:00 CT; otherwise publish blocked". Fresh preservation checks still happen at every install.
+    ```sh
+    rm -f ~/.ssh/rora-agent.sock; ssh-agent -a ~/.ssh/rora-agent.sock
+    SSH_AUTH_SOCK=~/.ssh/rora-agent.sock ssh-add -t 24h ~/.ssh/id_ed25519
+    ```
+- **O3. Owner alerts: decided** (D3). An audible alarm on your Windows laptop, installed by the laptop setup session through `injections/rollout-laptop.md`, including one audible test. ntfy is not used.
+- **O4. Dry-run brief: waived by you** (D2). The evidence and the residual limit are recorded.
+- **O5. Standing phone availability: given** (D4). The exact `phones-available` text is in L5 below.
 - **O6. Local setup receipts.**
   1. Send `injections/laptop.md` to the laptop setup session and `injections/imac.md` to the iMac setup session.
   2. Relay their evidence blocks to the server session, which consolidates them into `prep-report.md`.
@@ -64,18 +47,19 @@ Everything below is the owner's to run. No agent registers the batch, sends the 
 
   Neither is required by this batch's workflow, and both are listed in `prep-report.md`.
 
-## R. Relay fix deployment (only if you approve O3a; at an idle boundary, before L2)
+## R. Relay fix rollout (approved, D1)
 
-This changes the live board and runners: an announced runtime change.
-1. **Server session** (on your approval):
-   1. Fast-forward relay `main` to `fix/main-b4-owner-attention` and push.
-   2. Fast-forward the service checkout and run the tests.
+1. **Server session:**
+   1. Publish the rollout revision on relay `main` (see `prep-report.md`).
+   2. Fast-forward the server's service checkout.
    3. Restart the board, then the server runner, at an idle boundary.
-2. **Laptop and iMac setup sessions:** after the server confirms, fast-forward `~/rora-relay` to the new `main` (test-only and runner changes), verify the runner is idle, then refresh the runner the same way as in their setup injection.
+2. **Laptop and iMac setup sessions:** `injections/rollout-laptop.md` and `injections/rollout-imac.md`.
+   - Fast-forward the service checkout and refresh the runner at an idle boundary.
+   - The laptop also installs the notifier and runs one audible test.
 
-The shared Codex daemons and app-servers are never restarted.
+The shared Codex daemons and app-servers are never restarted. Windows keeps port 7320.
 
-## LAUNCH BLOCK — DO NOT RUN UNTIL READY (O1–O7 done)
+## LAUNCH BLOCK — DO NOT RUN UNTIL READY (O1–O7 done; authorized by you, D5)
 
 Run it in your own terminal on the server, not with `!`. The token is read at a hidden prompt and never stored.
 
@@ -106,7 +90,7 @@ node src/cli.js admin request MAIN-B4 1 brief server "Start Batch 4: follow your
 
 # L5. STANDING PHONE TERMS (O5). One message for the whole batch. Send it now or whenever the terms are decided.
 #     The phone releases wait for it. Keep the text under 500 characters.
-node src/cli.js admin request MAIN-B4 1 phones-available android "<your standing phone terms from O5>" --board $B --dedup phones-available:MAIN-B4:1
+node src/cli.js admin request MAIN-B4 1 phones-available android "Standing owner availability for MAIN-B4: both phones are connected for builds, in-place installs and scoped verification of the exact combined R, without a renewed GO once actual readiness is freshly confirmed (device connected and unlocked, app not in active owner use). Preserve accounts, sessions, signing, drafts and pending operations. No uninstall, storage clearing or forced account change. Valid until the owner withdraws it." --board $B --dedup phones-available:MAIN-B4:1
 
 unset RELAY_ADMIN_TOKEN
 ```
@@ -117,7 +101,7 @@ unset RELAY_ADMIN_TOKEN
 |---|---|
 | **Backend live** (Owner attention → owner gates, when the server publishes a combined R) | Read the release proposal in that handoff. Deploy as proposed, or confirm that nothing server-side changed, then press **Confirm** on the dashboard. CLI: `node src/cli.js admin confirm-gate MAIN-B4 backend-live --board $B`. One confirmation per combined R |
 | A requested owner gesture (iPhone or Android) | Follow the exact steps in the blocker, then send the command it names (`relay admin request MAIN-B4 1 iphone-observation imac "<what you saw>"`). This works once per batch |
-| A blocker | Read it on the dashboard. With fix R deployed, after fixing the cause: `node src/cli.js admin retry <role> <execution-id> --board $B` |
+| A blocker (the laptop alarm rings) | Read it on the dashboard. After fixing the cause: `node src/cli.js admin retry <role> <execution-id> --board $B`. That reconciles first: a still-running turn is reattached, an existing handoff completes the task, and nothing already installed is replayed. Resolving a blocker never retries anything |
 | Emergency | **Ⅱ Pause all** on the dashboard. Then, if needed, **Batch details ↗ → Stop batch** |
 
 **Optional watching.** Watching never starts a turn, but **typing into the attached Codex CLI steers the agent**, so watch only.
