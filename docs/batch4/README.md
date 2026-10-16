@@ -15,7 +15,7 @@ The launch steps are in `launch.md` and are owner-only. They are marked DO NOT R
 | `primer.md` | the relay-aware primer shared by all three managed sessions |
 | `roles/server.md`, `roles/android.md`, `roles/imac.md` | each managed session's standing instructions (primer + role section). Installed byte-exact as each machine's `role_brief_file`; the manifest pins their sha256 |
 | `workflow.md` | the task graph, how each required flow is expressed, budgets and exhaustion, and the verified relay limits L1–L9 |
-| `notifications.md` | owner-attention capability, the prepared fix, and channel options |
+| `notifications.md` | owner attention: the read-only event feed and the audible alarm on the owner's laptop |
 | `checkpoints/` | `TEMPLATE.md` plus each host's setup checkpoint (`server.md` here; android and imac publish theirs on `prep/main-b4-android` and `prep/main-b4-imac`) |
 | `decisions.md` | the owner's recorded decisions: fix rollout, dry-run waiver, laptop alarm instead of ntfy, standing phone terms, launch authorization, production stays separate |
 | `launch.md` | owner checklist and the launch block (DO NOT RUN UNTIL READY) |
