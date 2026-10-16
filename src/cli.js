@@ -15,6 +15,13 @@
 //    relay admin approve <approval-id> accept|decline|cancel | interrupt <role> | retry <role> <execution-id>
 //    relay admin allow-cycles <batch> <task> <extra>
 //    relay admin register-manifest <file.json> | resolve <blocker-id> | request <batch> <rev> <satisfies> <recipient> [text]
+//  Batch coordinator (needs --coord-token-file or RELAY_COORD_TOKEN; default ~/.config/rora-relay-coordinator/token):
+//    relay coord summary | pending | watch                       compact state, dispatches awaiting review, live event stream
+//    relay coord approve <execution-id> [--note TEXT] | hold <execution-id> --minutes N --note TEXT
+//    relay coord directive <batch> <all|server|android|imac> <text...> | retire <directive-id>
+//    relay coord pinboard <batch> [--role R] | pin <batch> <item> <state> [note...] | seed <batch> <items.json>
+//    relay coord messages [--after SEQ]                          full recent messages (newest 200) as JSON lines
+//    relay coord fresh-session <server|android|imac> <batch> [reason]   next turn of that role starts in a new Codex thread
 process.removeAllListeners('warning');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -40,6 +47,58 @@ function adminClient() {
   }
   if (!board || !token) throw new Error('admin commands need --board URL (or config) and an admin token (--admin-token-file / RELAY_ADMIN_TOKEN)');
   return new BoardClient({ board_url: board, _token: token });
+}
+
+function coordClient() {
+  let board = opt('board') || process.env.RELAY_BOARD; let token = process.env.RELAY_COORD_TOKEN;
+  if (!board) { try { board = JSON.parse(fs.readFileSync(expand(process.env.RELAY_CONFIG || '~/.config/rora-relay/config.json'), 'utf8')).board_url; } catch {} }
+  const tf = expand(opt('coord-token-file') || '~/.config/rora-relay-coordinator/token');
+  if (!token && fs.existsSync(tf)) token = fs.readFileSync(tf, 'utf8').trim();
+  if (!board || !token) throw new Error('coordinator commands need --board URL (or config) and the coordinator token (--coord-token-file / RELAY_COORD_TOKEN)');
+  return new BoardClient({ board_url: board, _token: token });
+}
+const oneLine = (m) => `#${m.seq} ${String(m.created_at || '').slice(11, 19)}Z ${m.sender} ${m.type}${m.task_id ? ` [${m.task_id}]` : ''}${m.satisfies ? ` satisfies=${m.satisfies}` : ''}${m.source ? ` commit=${String(m.source.commit).slice(0, 12)}` : ''} -> ${(m.recipients || []).join(',')}: ${String(m.body || '').replace(/\s+/g, ' ').slice(0, 300)}`;
+async function coord() {
+  const c = coordClient(); const sub = pos[1];
+  if (sub === 'summary') {
+    const st = await c.req('GET', '/v1/status'); const t = Date.now();
+    print({ server_time: st.server_time, pause: st.controls.global_pause, coordinator: st.coordinator,
+      runners: st.runners.map((r) => ({ role: r.role, contact_s: Math.round((t - Date.parse(r.last_contact)) / 1000), active: r.state.active ? `${r.state.active.task_id} ${r.state.active.state} since ${r.state.active.started_at}` : null, queue: r.state.queue_length, error: r.state.last_error || null })),
+      batches: st.manifests.filter((m) => m.status === 'active').map((m) => `${m.batch_id} r${m.revision}`), pinboards: st.pinboards, directives: st.directives,
+      open_blockers: st.blockers.map((b) => `#${b.id} ${b.role}: ${b.text.slice(0, 140)}`), owner_gates: st.owner_gates.map((g) => `${g.satisfies} ${g.commit.slice(0, 12)}`),
+      recent_reviews: st.dispatch_reviews.slice(0, 8), recent_messages: st.messages.slice(0, 15).map(oneLine) });
+    return;
+  }
+  if (sub === 'pending') return print(await c.req('GET', '/v1/dispatch/pending'));
+  if (sub === 'approve') return print(await c.req('POST', `/v1/dispatch/${encodeURIComponent(pos[2])}/decide`, { decision: 'approve', note: opt('note') }));
+  if (sub === 'hold') return print(await c.req('POST', `/v1/dispatch/${encodeURIComponent(pos[2])}/decide`, { decision: 'hold', note: opt('note'), hold_minutes: Number(opt('minutes') || 30) }));
+  if (sub === 'directive') { const [, , batch, who, ...text] = pos; return print(await c.req('POST', '/v1/directives', { batch_id: batch, role: who === 'all' ? null : who, text: text.join(' ') })); }
+  if (sub === 'retire') return print(await c.req('POST', `/v1/directives/${Number(pos[2])}/retire`, {}));
+  if (sub === 'fresh-session') return print(await c.req('POST', '/v1/session/fresh', { role: pos[2], batch_id: pos[3], reason: pos.slice(4).join(' ') }));
+  if (sub === 'pinboard') {
+    const pb = await c.req('GET', `/v1/pinboard?batch=${encodeURIComponent(pos[2])}${opt('role') ? `&role=${opt('role')}` : ''}`);
+    print(`${pb.batch_id}: ${pb.total} items ${JSON.stringify(pb.counts)}`); for (const i of pb.items) print(`${i.item_id.padEnd(10)} ${i.state.padEnd(12)} ${i.owners.join('+').padEnd(20)} ${String(i.title).slice(0, 90)}${i.note ? ` | ${i.note.slice(0, 80)}` : ''}`); return;
+  }
+  if (sub === 'pin') { const [, , batch, item, state, ...note] = pos; return print(await c.req('POST', '/v1/pinboard/progress', { batch_id: batch, items: [{ id: item, state, note: note.join(' ') || undefined }] })); }
+  if (sub === 'seed') return print(await c.req('POST', '/v1/pinboard/seed', { batch_id: pos[2], items: JSON.parse(fs.readFileSync(pos[3], 'utf8')) }));
+  if (sub === 'messages') { const st = await c.req('GET', '/v1/status'); const after = Number(opt('after') || 0); for (const m of st.messages.filter((x) => x.seq > after).reverse()) console.log(JSON.stringify(m)); return; }
+  if (sub === 'watch') {
+    // One line per event, for a supervising session's monitor: new dispatch reviews, messages, blockers, owner gates.
+    const seen = new Set(); let lastSeq = Number(opt('after') || -1); let first = true;
+    for (;;) {
+      try {
+        const st = await c.req('GET', '/v1/status');
+        if (lastSeq < 0) lastSeq = st.messages.length ? st.messages[0].seq : 0;
+        for (const m of st.messages.filter((x) => x.seq > lastSeq).reverse()) { console.log(`MESSAGE ${oneLine(m)}`); lastSeq = Math.max(lastSeq, m.seq); }
+        for (const r of (await c.req('GET', '/v1/dispatch/pending')).reviews) { const k = `review:${r.execution_id}:${r.decision || 'pending'}`; if (!seen.has(k)) { seen.add(k); console.log(`DISPATCH ${r.decision ? r.decision.toUpperCase() : 'PENDING'} ${r.execution_id} ${r.role} ${r.task_id} requested ${r.requested_at} ${r.summary || ''}`); } }
+        for (const b of st.blockers) { const k = `blocker:${b.id}:${b.created_at}`; if (!seen.has(k)) { seen.add(k); if (!first) console.log(`BLOCKER #${b.id} ${b.role}: ${b.text.replace(/\s+/g, ' ').slice(0, 200)}`); } }
+        for (const g of st.owner_gates) { const k = `gate:${g.satisfies}:${g.commit}`; if (!seen.has(k)) { seen.add(k); console.log(`OWNER-GATE ${g.batch_id} ${g.satisfies} ${g.commit.slice(0, 12)} (owner decision; not the coordinator's)`); } }
+        first = false;
+      } catch (e) { console.log(`WATCH-ERROR ${e.message}`); }
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+  }
+  throw new Error('unknown coord command');
 }
 
 async function doctor() {
@@ -115,6 +174,7 @@ async function main() {
   const cmd = pos[0];
   if (cmd === 'doctor') return doctor();
   if (cmd === 'watch') return watch();
+  if (cmd === 'coord') return coord();
   if (cmd === 'admin') {
     const a = adminClient(); const sub = pos[1];
     if (sub === 'status') return print(await a.req('GET', '/v1/status'));

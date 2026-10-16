@@ -49,6 +49,14 @@ async function setTaskStatus(cfg, a) {
   return new BoardClient(cfg).taskStatus({ batch_id: a.batch_id || (ex && ex.batch_id), task_id: a.task_id || (ex && ex.task_id), state: a.state, execution_id: a.execution_id, detail: a.detail });
 }
 
+async function updatePinboard(cfg, a) {
+  const ex = localExecution(cfg, a.execution_id);
+  const batch = a.batch_id || (ex && ex.batch_id);
+  if (!batch) return { status: 'rejected', errors: ['pass the execution_id from your prompt'] };
+  try { return await new BoardClient(cfg).req('POST', '/v1/pinboard/progress', { batch_id: batch, execution_id: a.execution_id, items: a.items || [] }); }
+  catch (e) { return { status: 'rejected', error: e.message, details: e.body && e.body.details }; }
+}
+
 // Pause/stop/board check immediately before a side effect (build, install, deploy).
 async function checkGo(cfg, a) {
   const action = String(a.action || '');
@@ -72,4 +80,4 @@ async function checkGo(cfg, a) {
   return { go: true, reason: 'not paused, batch active, action allowed for this task' };
 }
 
-module.exports = { postMessage, readInbox, acknowledge, setTaskStatus, checkGo };
+module.exports = { postMessage, readInbox, acknowledge, setTaskStatus, checkGo, updatePinboard };

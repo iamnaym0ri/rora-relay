@@ -167,7 +167,19 @@
     const blockers = snapshot.blockers.map(b => `<article class="attention-card" data-key="blocker:${b.id}"><div class="card-type">! Open blocker</div><h3>${esc(nameOf(b.role))} needs your help</h3><p>${esc(b.text)}</p><p class="card-context">${esc(b.batch_id || 'Workspace')} · ${esc(ago(b.created_at))}</p><div class="next-action"><b>Action</b><span>${esc(b.required_action)}</span></div><div class="attention-actions">${blockerActions(b)}${action('Mark resolved', '/v1/admin/blockers/' + Number(b.id) + '/resolve', {}, 'Mark resolved?', 'quiet')}</div></article>`);
     const cleared = snapshot.cleared_blockers || [];
     const clearedNote = cleared.length ? `<details class="attention-card" data-key="cleared-blockers"><summary class="card-context">${cleared.length} blocker${cleared.length === 1 ? '' : 's'} cleared automatically in the last 24 h</summary>${cleared.map(b => `<p class="card-context">#${Number(b.id)} ${esc(nameOf(b.role))} · ${esc(String(b.resolved_reason || '').replace(/^auto: /, ''))} · ${esc(ago(b.resolved_at))}</p>`).join('')}</details>` : '';
-    renderInto($('#owner-cards'), ([...snapshot.approvals.map(approvalCard), ...gates, ...blockers].join('') || empty('No action needed', 'Approvals, blockers, and owner decisions will appear here.', '✓')) + clearedNote);
+    // Batch progress from the pinboard, the coordinator's presence and the standing directives (read-only here).
+    const progress = (snapshot.pinboards || []).filter(pb => pb.total).map(pb => {
+      const c = pb.counts || {}; const done = (c.done || 0) + (c.deferred || 0); const pct = Math.round(100 * done / pb.total);
+      const parts = ['done', 'verified', 'implemented', 'in_progress', 'open', 'deferred'].filter(k => c[k]).map(k => `${esc(k.replace('_', ' '))} ${c[k]}`).join(' · ');
+      const roles = Object.entries(pb.open_by_role || {}).map(([r, n]) => `${esc(nameOf(r))} ${n}`).join(' · ');
+      return `<article class="attention-card" data-key="pinboard:${esc(pb.batch_id)}"><div class="card-type">◇ Pinboard</div><h3>${esc(pb.batch_id)}: ${done} of ${pb.total} done (${pct}%)</h3>
+        <div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" style="height:6px;border-radius:3px;background:rgba(127,127,127,.25);overflow:hidden"><div style="height:100%;width:${pct}%;background:currentColor"></div></div>
+        <p class="card-context">${parts}</p><p class="card-context">Not done, by owner: ${roles}</p></article>`;
+    }).join('');
+    const co = snapshot.coordinator;
+    const dirs = snapshot.directives || [];
+    const coordCard = co ? `<details class="attention-card" data-key="coordinator"><summary class="card-context">Coordinator ${co.live ? 'active' : 'offline'}${co.last_contact ? ` · ${esc(ago(co.last_contact))}` : ''} · ${dirs.length} standing directive${dirs.length === 1 ? '' : 's'}</summary>${dirs.map(d => `<p class="card-context">#${Number(d.id)} ${esc(d.role ? nameOf(d.role) : 'All agents')}: ${esc(d.text)}</p>`).join('')}${(snapshot.dispatch_reviews || []).slice(0, 5).map(r => `<p class="card-context">${esc(r.task_id)} (${esc(nameOf(r.role))}): ${esc(r.decision || 'awaiting review')}${r.note ? ` · ${esc(r.note.slice(0, 160))}` : ''}</p>`).join('')}</details>` : '';
+    renderInto($('#owner-cards'), progress + ([...snapshot.approvals.map(approvalCard), ...gates, ...blockers].join('') || empty('No action needed', 'Approvals, blockers, and owner decisions will appear here.', '✓')) + coordCard + clearedNote);
   }
   function messageDetails(m) {
     const deliveries = [...deliveryCache.values()].filter(d => d.message_id === m.id);

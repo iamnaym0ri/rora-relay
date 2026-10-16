@@ -540,13 +540,26 @@ class Runner {
     if (roleDef.brief_sha256 && (!brief || sha256(brief) !== roleDef.brief_sha256)) {
       await this.blocker(`brief:${m.batch_id}`, m.batch_id, `local role brief does not match the approved manifest (sha256 mismatch) on ${os.hostname()}.`, 'Install the approved role brief file or register a manifest revision with the new hash.'); return;
     }
+    const review = await this.dispatchReview(ex, m, ev);
+    if (!review.go) return; // held by the coordinator: stays scheduled, asked again next loop
     if (!this.codex) { try { await this.connectCodex(); } catch (e) { this.lastError = `codex: ${e.message}`; return; } }
 
     // Managed session per batch; created fresh, never adopted from an interactive session.
     let sess = this.db.prepare('SELECT * FROM sessions WHERE batch_id=?').get(m.batch_id);
+    // Requested context reset: retire the batch's thread now, between turns; a new one is created just below.
+    const fresh = this.controls && this.controls.fresh_session;
+    let freshFrom = null;
+    if (sess && fresh && fresh.batch_id === m.batch_id && fresh.requested_at > sess.created_at) {
+      freshFrom = sess.thread_id;
+      this.kv(`retired_thread:${m.batch_id}:${new Date().toISOString()}`, sess.thread_id);
+      this.db.prepare('DELETE FROM sessions WHERE batch_id=?').run(m.batch_id); sess = null;
+      log(`fresh session requested for ${m.batch_id}: retiring thread ${freshFrom}`);
+    }
     if (!sess) {
       const r = await this.codex.startThread({ cwd: wt, access: threadAccess(this.cfg), developerInstructions: `${brief || ''}\n\n[Managed by rora-relay for batch ${m.batch_id}. The runner starts turns in this thread; the owner may watch it with "relay watch".]` });
-      this.db.prepare('INSERT INTO sessions(batch_id,thread_id,created_at) VALUES (?,?,?)').run(m.batch_id, r.thread.id, new Date().toISOString());
+      // A fresh session must not re-import the original setup checkpoint: it is stale by now.
+      this.db.prepare('INSERT INTO sessions(batch_id,thread_id,created_at,checkpoint_imported) VALUES (?,?,?,?)').run(m.batch_id, r.thread.id, new Date().toISOString(), freshFrom ? 1 : 0);
+      if (freshFrom) { this.kv(`context_seq:${m.batch_id}`, 0); await this.board.req('POST', '/v1/runner/fresh-session-done', { batch_id: m.batch_id, old_thread: freshFrom, new_thread: r.thread.id }).catch(() => {}); if (this.controls) this.controls.fresh_session = null; }
       sess = this.db.prepare('SELECT * FROM sessions WHERE batch_id=?').get(m.batch_id);
       log(`created managed thread ${r.thread.id} for ${m.batch_id}`);
     } else {
@@ -564,9 +577,12 @@ class Runner {
       const bdir = path.join(this.cfg.state_dir, 'briefs'); fs.mkdirSync(bdir, { recursive: true });
       const bfile = path.join(bdir, `${m.batch_id.replace(/[^A-Za-z0-9._-]/g, '_')}-r${m.revision}.md`); // ':' is invalid on Windows
       if (!fs.existsSync(bfile)) fs.writeFileSync(bfile, m.brief.text);
-      batchBrief = { title: m.brief.title, sha256: m.brief.sha256, file: bfile, text: !sess.checkpoint_imported || m.brief.text.length <= 24000 ? m.brief.text : null };
+      batchBrief = { title: m.brief.title, sha256: m.brief.sha256, file: bfile, text: !sess.checkpoint_imported || freshFrom || m.brief.text.length <= 24000 ? m.brief.text : null };
     }
+    const directives = ((this.controls && this.controls.directives) || []).filter((d) => d.batch_id === m.batch_id);
+    const pins = await this.board.req('GET', `/v1/pinboard?batch=${encodeURIComponent(m.batch_id)}&role=${this.role}`).then((r) => r.items, () => null);
     const text = buildPrompt({ role: this.role, m, ev, ex, attemptId, git, brief: batchBrief, roleDef, retry: this.kv(`retry_context:${ex.id}`) || null,
+      directives, pins, coordinatorNote: review.note || null,
       context: allMsgs.filter((x) => x.seq > lastSeen && x.sender !== this.role).slice(-15),
       checkpoint: !sess.checkpoint_imported && this.cfg.checkpoint_file && fs.existsSync(expand(this.cfg.checkpoint_file)) ? fs.readFileSync(expand(this.cfg.checkpoint_file), 'utf8') : null });
     // Last check right before the side effect of starting a turn (connecting/creating the thread can take a while).
@@ -593,6 +609,24 @@ class Runner {
       this.dropCodex(); await this.connectCodex().then(() => this.reconcile()).catch(() => {});
     }
     await this.heartbeat(true);
+  }
+
+  // Dispatch review by the batch coordinator, if one is live. The board answers at once when there is none; otherwise the
+  // runner waits at most the board's window and then proceeds (fail open). A hold keeps the execution scheduled until
+  // the coordinator approves it or the hold ends. Any board error or an older board without the endpoint: proceed.
+  async dispatchReview(ex, m, ev) {
+    const summary = { task: ev.task.id, trigger: `${ev.trigger.type} #${ev.trigger.seq} from ${ev.trigger.sender}`, inputs: ev.inputs.map((i) => `${i.req.satisfies}: ${i.msg.source ? i.msg.source.commit.slice(0, 12) : i.msg.id}`).slice(0, 6) };
+    let r;
+    try { r = await this.board.req('POST', '/v1/dispatch/request', { execution_id: ex.id, batch_id: m.batch_id, task_id: ev.task.id, summary }); }
+    catch (e) { if (e.status !== 404) this.lastError = `dispatch review: ${e.message}`; return { go: true, note: null }; }
+    const deadline = Date.now() + ((r.window_seconds || 120) + 15) * 1000;
+    while (!r.decision && Date.now() < deadline && !this.stopping) {
+      await sleep(5000); await this.heartbeat();
+      try { r = await this.board.req('GET', `/v1/dispatch/${encodeURIComponent(ex.id)}`); } catch { break; }
+    }
+    if (r.decision === 'hold') { if (this.kv(`held:${ex.id}`) !== r.hold_until) { log(`dispatch of ${ex.id} held by the coordinator until ${r.hold_until}${r.note ? `: ${r.note.slice(0, 120)}` : ''}`); this.kv(`held:${ex.id}`, r.hold_until); } return { go: false }; }
+    if (!r.decision) log(`dispatch review of ${ex.id}: no decision within the window; proceeding`);
+    return { go: true, note: r.note || null };
   }
 
   // ---------- main loop ----------
@@ -631,7 +665,11 @@ function gitState(wt) {
   return { worktree: wt, branch: g('rev-parse', '--abbrev-ref', 'HEAD'), head: g('rev-parse', 'HEAD'), dirty_files: status === null ? null : status.split('\n').filter(Boolean).length };
 }
 
-function buildPrompt({ role, m, ev, ex, attemptId, git, context, checkpoint, brief, roleDef, retry }) {
+function buildPrompt({ role, m, ev, ex, attemptId, git, context, checkpoint, brief, roleDef, retry, directives, pins, coordinatorNote }) {
+  const dirText = (directives || []).length ? `\nOWNER STANDING DIRECTIVES (apply to every turn; set by the owner or the batch coordinator; they never widen scope beyond the brief):\n${directives.map((d) => `- ${d.text}`).join('\n')}\n` : '';
+  const open = (pins || []).filter((p) => !['done', 'deferred'].includes(p.state));
+  const pinText = pins ? `\nBATCH PINBOARD: YOUR ITEMS (${open.length} not done of ${pins.length}; the absolute scope of your work in this batch):\n${open.slice(0, 80).map((p) => `- ${p.item_id} [${p.state}] ${String(p.title).slice(0, 110)}${p.owners.length > 1 ? ` (with ${p.owners.filter((o) => o !== role).join('+')})` : ''}`).join('\n')}${open.length > 80 ? `\n- … ${open.length - 80} more (GET the pinboard via read_inbox context or the ledger)` : ''}\n` : '';
+  const noteText = coordinatorNote ? `\nCOORDINATOR NOTE FOR THIS TURN (scope/priority guidance; the inputs and their evidence are unchanged):\n${coordinatorNote}\n` : '';
   const t = ev.task;
   const inputs = ev.inputs.map(({ req, msg }) => [
     `- ${req.satisfies}: ${msg.type} from ${msg.sender} (message ${msg.id}, #${msg.seq})`,
@@ -648,6 +686,7 @@ ${roleDef && roleDef.responsibility ? `Your responsibility: ${roleDef.responsibi
 ${brief ? `\nBATCH BRIEF "${brief.title}" (sha256 ${brief.sha256.slice(0, 16)}…, saved at ${brief.file}):\n${brief.text ? `<<<BRIEF\n${brief.text}\nBRIEF>>>` : '(already given in an earlier turn of this thread; re-read the file if you need it)'}\n` : ''}
 EXCLUSIONS: ${(m.exclusions || []).join(' | ')}
 ${checkpoint ? `\nCONTEXT CHECKPOINT FROM YOUR PREVIOUS SESSION (verify against the working tree before relying on it):\n${checkpoint.slice(0, 12000)}\n` : ''}
+${dirText}${pinText}${noteText}
 TASK ${t.id} (capability: ${t.capability})
 ${t.instructions}
 ${retry ? `
@@ -668,7 +707,7 @@ RULES
 - Before any build, install, or deploy step, call the rora_relay tool check_go with that action and stop if it is denied. Production deployment is never authorized by this system.
 - Finish by calling the rora_relay tool post_message exactly once with: type one of [${produces}], task_id "${t.id}", execution_id "${ex.id}", causation_id "${ev.trigger.id}", the exact source commit you produced or reviewed, evidence, unresolved issues in the body, and requested_action for the next agent. Use the injection template.
 - If you cannot finish, call post_message with type "blocked", the reason, and the exact action needed, then stop.
-- Then END YOUR TURN. Do not wait, sleep, or poll the board for replies; the runner wakes you when there is work.`;
+- ${pins ? 'Before post_message, call the rora_relay tool update_pinboard for every pinboard item this turn moved (in_progress, implemented or verified; "done" is the owner\'s or coordinator\'s call). Work only on items listed for you. ' : ''}Then END YOUR TURN. Do not wait, sleep, or poll the board for replies; the runner wakes you when there is work.`;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -16,6 +16,14 @@ const { ROLES, TASK_STATES, validateMessage, contentHash, sha256, looksSecret, S
 const { validateManifest, evaluateCompletion, pendingOwnerGates } = require('./lib/gates');
 
 const OWNER = 'owner';
+// The batch coordinator (a separate supervising session): reads everything, keeps the pinboard, sets standing
+// directives and reviews dispatches (approve, hold for a bounded time, attach a note). It never posts or rewrites
+// messages and holds no admin authority (pause, retry, gates, manifests, approvals, blocker resolution).
+const COORD = 'coordinator';
+const PIN_STATES = ['open', 'in_progress', 'implemented', 'verified', 'done', 'deferred'];
+const AGENT_PIN_STATES = ['in_progress', 'implemented', 'verified']; // 'done'/'deferred'/'open' are the owner's or coordinator's call
+const REVIEW_WINDOW_S = 120;   // a dispatch waits at most this long for the coordinator, then proceeds (fail open)
+const COORD_LIVE_MS = 5 * 60e3; // with no coordinator contact for this long, dispatches are not held at all
 
 function arg(name, def) {
   const i = process.argv.indexOf(`--${name}`);
@@ -58,6 +66,14 @@ function openDb(file) {
       id INTEGER PRIMARY KEY, role TEXT NOT NULL, request_key TEXT NOT NULL UNIQUE, request_id TEXT NOT NULL,
       execution_id TEXT NOT NULL, batch_id TEXT, task_id TEXT, method TEXT NOT NULL, summary TEXT NOT NULL,
       created_at TEXT NOT NULL, decision TEXT, decided_at TEXT, delivered_at TEXT, closed_at TEXT, closed_reason TEXT);
+    CREATE TABLE IF NOT EXISTS pin_items (batch_id TEXT NOT NULL, item_id TEXT NOT NULL, section TEXT, title TEXT NOT NULL,
+      owners TEXT NOT NULL, state TEXT NOT NULL, note TEXT, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (batch_id, item_id));
+    CREATE TABLE IF NOT EXISTS pin_history (id INTEGER PRIMARY KEY, batch_id TEXT NOT NULL, item_id TEXT NOT NULL, state TEXT NOT NULL,
+      note TEXT, by TEXT NOT NULL, execution_id TEXT, at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS directives (id INTEGER PRIMARY KEY, batch_id TEXT NOT NULL, role TEXT, text TEXT NOT NULL,
+      created_by TEXT NOT NULL, created_at TEXT NOT NULL, retired_at TEXT);
+    CREATE TABLE IF NOT EXISTS dispatch_reviews (execution_id TEXT PRIMARY KEY, role TEXT NOT NULL, batch_id TEXT NOT NULL, task_id TEXT NOT NULL,
+      summary TEXT, requested_at TEXT NOT NULL, decision TEXT, note TEXT, hold_until TEXT, decided_by TEXT, decided_at TEXT);
     CREATE TABLE IF NOT EXISTS exec_tasks (role TEXT NOT NULL, execution_id TEXT NOT NULL, batch_id TEXT NOT NULL, task_id TEXT NOT NULL,
       PRIMARY KEY (role, execution_id));
     CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT);
@@ -74,7 +90,7 @@ function cliIdentity(cmd) {
   const db = openDb(arg('db', './data/board.sqlite'));
   if (cmd === 'enroll') {
     const role = process.argv[3];
-    if (![...ROLES, 'admin'].includes(role)) throw new Error(`role must be one of ${[...ROLES, 'admin']}`);
+    if (![...ROLES, 'admin', COORD].includes(role)) throw new Error(`role must be one of ${[...ROLES, 'admin', COORD]}`);
     const days = arg('days');
     const token = 'rr_' + crypto.randomBytes(32).toString('hex');
     db.prepare('UPDATE identities SET revoked_at=? WHERE role=? AND revoked_at IS NULL').run(now(), role); // rotation
@@ -368,13 +384,39 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
     const manifests = db.prepare(`SELECT m.batch_id, m.revision, m.status FROM manifests m
       JOIN (SELECT batch_id, MAX(revision) r FROM manifests GROUP BY batch_id) x ON x.batch_id=m.batch_id AND x.r=m.revision`).all();
     const approvals = db.prepare('SELECT id, request_id, execution_id, decision FROM approvals WHERE role=? AND decision IS NOT NULL AND delivered_at IS NULL AND closed_at IS NULL').all(role);
-    return { paused: Boolean(gp || ap), global_pause: gp, agent_pause: ap, batches: manifests, approvals, interrupt: getControl(`interrupt:${role}`, null), retry: getControl(`retry:${role}`, null), cycle_allowances: cycleAllowances(), server_time: now() };
+    return { paused: Boolean(gp || ap), global_pause: gp, agent_pause: ap, batches: manifests, approvals, interrupt: getControl(`interrupt:${role}`, null), retry: getControl(`retry:${role}`, null), cycle_allowances: cycleAllowances(),
+      directives: db.prepare('SELECT id, batch_id, role, text FROM directives WHERE retired_at IS NULL AND (role IS NULL OR role=?) ORDER BY id').all(role).map((d) => ({ ...d })),
+      coordinator_live: coordLive(), fresh_session: getControl(`fresh_session:${role}`, null), server_time: now() };
   }
 
   // Owner cycle allowances: extra revision cycles for one task of a batch, granted without a new manifest revision
   // (a new revision restarts gating: messages of earlier revisions no longer count). Key "<batch>:<task>" -> extra.
   function cycleAllowances() {
     return Object.fromEntries(db.prepare("SELECT key, value FROM controls WHERE key LIKE 'cycles:%'").all().map((r) => [r.key.slice(7), JSON.parse(r.value)]));
+  }
+
+  const coordLive = () => { const t = getControl('coordinator:last_contact', null); return Boolean(t && Date.now() - Date.parse(t) < COORD_LIVE_MS); };
+  const pinRow = (r) => Object.assign({}, r, { owners: JSON.parse(r.owners) });
+  function pinboard(batch, role) {
+    const items = db.prepare('SELECT batch_id, item_id, section, title, owners, state, note, updated_at, updated_by FROM pin_items WHERE batch_id=? ORDER BY item_id').all(batch).map(pinRow)
+      .filter((r) => !role || r.owners.includes(role));
+    const counts = Object.fromEntries(PIN_STATES.map((st) => [st, items.filter((r) => r.state === st).length]));
+    return { batch_id: batch, total: items.length, counts, items };
+  }
+  // Dispatch review: time-based outcomes are settled when read (no timers). An undecided request older than the window
+  // proceeds ("timeout"); a hold past its end proceeds ("hold-expired"). Both are audited.
+  function reviewRow(execId) {
+    let r = db.prepare('SELECT * FROM dispatch_reviews WHERE execution_id=?').get(execId); if (!r) return null;
+    const t = Date.now();
+    if (!r.decision && t - Date.parse(r.requested_at) > REVIEW_WINDOW_S * 1000) {
+      db.prepare("UPDATE dispatch_reviews SET decision='timeout', decided_by='board', decided_at=? WHERE execution_id=? AND decision IS NULL").run(now(), execId);
+      audit('board', 'dispatch-timeout', { execution_id: execId });
+    } else if (r.decision === 'hold' && r.hold_until && Date.parse(r.hold_until) < t) {
+      db.prepare("UPDATE dispatch_reviews SET decision='hold-expired', decided_by='board', decided_at=? WHERE execution_id=? AND decision='hold'").run(now(), execId);
+      audit('board', 'dispatch-hold-expired', { execution_id: execId });
+    }
+    r = db.prepare('SELECT * FROM dispatch_reviews WHERE execution_id=?').get(execId);
+    return Object.assign({}, r, { go: ['approve', 'auto', 'timeout', 'hold-expired'].includes(r.decision), window_seconds: REVIEW_WINDOW_S });
   }
 
   async function handle(req, res) {
@@ -393,7 +435,10 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
       const isAgent = ROLES.includes(role);
       const admin = () => { if (role !== 'admin') throw httpErr(403, 'admin authority required'); };
 
-      if (req.method === 'POST' && p === '/v1/messages') return send(200, postMessage(role, body));
+      if (req.method === 'POST' && p === '/v1/messages') {
+        if (role === COORD) throw httpErr(403, 'the coordinator never posts or rewrites messages; use directives and dispatch notes');
+        return send(200, postMessage(role, body));
+      }
       if (req.method === 'GET' && p === '/v1/inbox') {
         const after = Number(url.searchParams.get('after') || 0);
         const wait = Math.min(Number(url.searchParams.get('wait') || 0), 55);
@@ -502,11 +547,120 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
         setControl(`interrupt:${role}`, null); audit(role, 'interrupt-done', body);
         return send(200, { ok: true });
       }
+      if (req.method === 'POST' && p === '/v1/runner/fresh-session-done') {
+        if (!isAgent) throw httpErr(403, 'agents only');
+        setControl(`fresh_session:${role}`, null); audit(role, 'fresh-session-done', { batch_id: String(body.batch_id || ''), old_thread: String(body.old_thread || ''), new_thread: String(body.new_thread || '') });
+        return send(200, { ok: true });
+      }
       if (req.method === 'POST' && p === '/v1/runner/retry-done') {
         if (!isAgent) throw httpErr(403, 'agents only');
         setControl(`retry:${role}`, null); audit(role, 'retry-done', { execution_id: String(body.execution_id || ''), ok: Boolean(body.ok), note: String(body.note || '').slice(0, 200) });
         return send(200, { ok: true });
       }
+      // ---- pinboard, directives, dispatch review (coordinator) ----
+      const coord = role === COORD;
+      const coordOrAdmin = () => { if (!coord && role !== 'admin') throw httpErr(403, 'coordinator or admin authority required'); };
+      if (coord) setControl('coordinator:last_contact', now());
+      if (req.method === 'GET' && p === '/v1/pinboard') {
+        const b = url.searchParams.get('batch'); if (!SLUG.test(b || '')) throw httpErr(400, 'batch');
+        return send(200, pinboard(b, url.searchParams.get('role') || null));
+      }
+      if (req.method === 'POST' && p === '/v1/pinboard/seed') {
+        coordOrAdmin(); const b = String(body.batch_id || ''); if (!activeManifest(b)) throw httpErr(409, `batch ${b} is not registered`);
+        const items = Array.isArray(body.items) ? body.items : []; if (!items.length || items.length > 500) throw httpErr(400, 'items: 1..500');
+        for (const it of items) {
+          const owners = Array.isArray(it.owners) ? it.owners.filter((r) => ROLES.includes(r)) : [];
+          if (!SLUG.test(String(it.id || '')) || !it.title || !owners.length || !PIN_STATES.includes(it.state)) throw httpErr(400, `invalid item ${JSON.stringify(it).slice(0, 120)}`);
+        }
+        for (const it of items) {
+          const owners = it.owners.filter((r) => ROLES.includes(r));
+          db.prepare(`INSERT INTO pin_items(batch_id,item_id,section,title,owners,state,note,updated_at,updated_by) VALUES (?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(batch_id,item_id) DO UPDATE SET section=excluded.section, title=excluded.title, owners=excluded.owners`)
+            .run(b, it.id, it.section ? String(it.section).slice(0, 120) : null, String(it.title).slice(0, 300), JSON.stringify(owners), it.state, it.note ? String(it.note).slice(0, 300) : null, now(), role);
+        }
+        audit(role, 'pinboard-seed', { batch: b, items: items.length });
+        return send(200, { ok: true, items: items.length, note: 'existing items keep their state; titles and owners are refreshed' });
+      }
+      if (req.method === 'POST' && p === '/v1/pinboard/progress') {
+        if (!isAgent && !coord && role !== 'admin') throw httpErr(403, 'not allowed');
+        const b = String(body.batch_id || ''); const items = Array.isArray(body.items) ? body.items.slice(0, 100) : [];
+        const allowedStates = isAgent ? AGENT_PIN_STATES : PIN_STATES;
+        const errs = []; let foreign = false;
+        for (const it of items) {
+          const row = db.prepare('SELECT owners FROM pin_items WHERE batch_id=? AND item_id=?').get(b, String(it.id));
+          if (!row) { errs.push(`${it.id}: not on the ${b} pinboard`); continue; }
+          if (isAgent && !JSON.parse(row.owners).includes(role)) { foreign = true; errs.push(`${it.id}: owned by ${JSON.parse(row.owners).join('+')}, not ${role}`); }
+          if (!allowedStates.includes(it.state)) errs.push(`${it.id}: state must be one of ${allowedStates.join('|')}`);
+          if (it.note && looksSecret(String(it.note))) errs.push(`${it.id}: note looks like it contains a credential`);
+        }
+        if (!items.length) errs.push('items required');
+        if (errs.length) throw httpErr(foreign ? 403 : 400, 'pinboard update refused', errs);
+        for (const it of items) {
+          const note = it.note ? String(it.note).slice(0, 300) : null;
+          db.prepare('UPDATE pin_items SET state=?, note=COALESCE(?, note), updated_at=?, updated_by=? WHERE batch_id=? AND item_id=?').run(it.state, note, now(), role, b, String(it.id));
+          db.prepare('INSERT INTO pin_history(batch_id,item_id,state,note,by,execution_id,at) VALUES (?,?,?,?,?,?,?)').run(b, String(it.id), it.state, note, role, body.execution_id ? String(body.execution_id).slice(0, 120) : null, now());
+        }
+        for (const w of waiters) w();
+        return send(200, { ok: true, updated: items.length });
+      }
+      if (req.method === 'POST' && p === '/v1/session/fresh') {
+        // Start the role's next turn in a NEW Codex thread (context reset to save usage). Applied by the runner at its
+        // next dispatch, never mid-turn; the old thread is kept. The new thread gets the briefs, its pinboard items,
+        // the directives, the coordinator note and recent group messages, not the old conversation.
+        coordOrAdmin(); if (!ROLES.includes(body.role)) throw httpErr(400, 'role'); const b = String(body.batch_id || '');
+        if (!activeManifest(b)) throw httpErr(409, `batch ${b} is not registered`);
+        setControl(`fresh_session:${body.role}`, { batch_id: b, requested_at: now(), reason: String(body.reason || '').slice(0, 200) });
+        audit(role, 'fresh-session', { role: body.role, batch: b }); for (const w of waiters) w();
+        return send(200, { ok: true, note: 'applied at that role\'s next dispatch' });
+      }
+      if (req.method === 'POST' && p === '/v1/directives') {
+        coordOrAdmin(); const b = String(body.batch_id || ''); const text = String(body.text || '').trim();
+        if (!activeManifest(b)) throw httpErr(409, `batch ${b} is not registered`);
+        if (body.role != null && !ROLES.includes(body.role)) throw httpErr(400, 'role must be server|android|imac or omitted (all)');
+        if (text.length < 5 || text.length > 1000) throw httpErr(400, 'text: 5..1000 characters');
+        if (looksSecret(text)) throw httpErr(400, 'text looks like it contains a credential');
+        const r = db.prepare('INSERT INTO directives(batch_id,role,text,created_by,created_at) VALUES (?,?,?,?,?)').run(b, body.role ?? null, text, role, now());
+        audit(role, 'directive', { id: Number(r.lastInsertRowid), batch: b, role: body.role ?? 'all' }); for (const w of waiters) w();
+        return send(200, { ok: true, id: Number(r.lastInsertRowid), note: 'included in every turn prompt from the next dispatch' });
+      }
+      const retM = /^\/v1\/directives\/(\d+)\/retire$/.exec(p);
+      if (req.method === 'POST' && retM) {
+        coordOrAdmin(); const r = db.prepare('UPDATE directives SET retired_at=? WHERE id=? AND retired_at IS NULL').run(now(), Number(retM[1]));
+        audit(role, 'directive-retire', retM[1]); return send(200, { ok: r.changes === 1 });
+      }
+      if (req.method === 'POST' && p === '/v1/dispatch/request') {
+        if (!isAgent) throw httpErr(403, 'agents only');
+        const ex = String(body.execution_id || ''); if (!SLUG.test(ex)) throw httpErr(400, 'execution_id');
+        if (!db.prepare('SELECT 1 FROM dispatch_reviews WHERE execution_id=?').get(ex)) {
+          const live = coordLive();
+          db.prepare('INSERT INTO dispatch_reviews(execution_id,role,batch_id,task_id,summary,requested_at,decision,decided_by,decided_at) VALUES (?,?,?,?,?,?,?,?,?)')
+            .run(ex, role, String(body.batch_id || ''), String(body.task_id || ''), JSON.stringify(clip(body.summary || {}, 600)), now(), live ? null : 'auto', live ? null : 'board (no coordinator)', live ? null : now());
+          for (const w of waiters) w();
+        }
+        return send(200, reviewRow(ex));
+      }
+      if (req.method === 'GET' && p === '/v1/dispatch/pending') {
+        coordOrAdmin();
+        const ids = db.prepare("SELECT execution_id FROM dispatch_reviews WHERE decision IS NULL OR decision='hold' ORDER BY requested_at").all().map((r) => r.execution_id);
+        return send(200, { reviews: ids.map(reviewRow).filter((r) => !r.decision || r.decision === 'hold'), window_seconds: REVIEW_WINDOW_S });
+      }
+      const dM = /^\/v1\/dispatch\/([A-Za-z0-9][A-Za-z0-9._:-]{0,79})(\/decide)?$/.exec(p);
+      if (dM) {
+        const row = reviewRow(dM[1]); if (!row) throw httpErr(404, 'no dispatch review for this execution');
+        if (req.method === 'GET' && !dM[2]) { if (isAgent && row.role !== role) throw httpErr(403, 'not yours'); return send(200, row); }
+        if (req.method === 'POST' && dM[2]) {
+          coordOrAdmin(); const decision = body.decision; const note = body.note ? String(body.note).slice(0, 1500) : null;
+          if (!['approve', 'hold'].includes(decision)) throw httpErr(400, 'decision must be approve|hold');
+          if (note && looksSecret(note)) throw httpErr(400, 'note looks like it contains a credential');
+          if (row.decision && row.decision !== 'hold') throw httpErr(409, `already ${row.decision}; the turn may have started`);
+          const mins = Math.min(Math.max(Number(body.hold_minutes) || 30, 1), 60);
+          db.prepare('UPDATE dispatch_reviews SET decision=?, note=COALESCE(?, note), hold_until=?, decided_by=?, decided_at=? WHERE execution_id=?')
+            .run(decision, note, decision === 'hold' ? new Date(Date.now() + mins * 60e3).toISOString() : null, role, now(), dM[1]);
+          audit(role, `dispatch-${decision}`, { execution_id: dM[1], hold_minutes: decision === 'hold' ? mins : undefined }); for (const w of waiters) w();
+          return send(200, reviewRow(dM[1]));
+        }
+      }
+      if (req.method === 'GET' && p === '/v1/status' && coord) return send(200, statusSnapshot());
       // ---- owner/admin ----
       if (req.method === 'GET' && p === '/v1/status') { admin(); return send(200, statusSnapshot()); }
       if (req.method === 'POST' && p === '/v1/admin/pause') {
@@ -639,6 +793,11 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
       interrupts: Object.fromEntries(ROLES.map((r) => [r, getControl(`interrupt:${r}`, null)])),
       retries: Object.fromEntries(ROLES.map((r) => [r, getControl(`retry:${r}`, null)])),
       cycle_allowances: cycleAllowances(),
+      pinboards: db.prepare("SELECT batch_id FROM manifests WHERE status='active'").all().map((r) => { const pb = pinboard(r.batch_id); return { batch_id: pb.batch_id, total: pb.total, counts: pb.counts,
+        open_by_role: Object.fromEntries(ROLES.map((ro) => [ro, pb.items.filter((i) => i.owners.includes(ro) && !['done', 'deferred'].includes(i.state)).length])) }; }),
+      directives: db.prepare('SELECT id, batch_id, role, text, created_by, created_at FROM directives WHERE retired_at IS NULL ORDER BY id').all().map((d) => ({ ...d })),
+      coordinator: { live: coordLive(), last_contact: getControl('coordinator:last_contact', null) },
+      dispatch_reviews: db.prepare('SELECT execution_id, role, task_id, requested_at, decision, note, hold_until, decided_by FROM dispatch_reviews ORDER BY requested_at DESC LIMIT 20').all().map((d) => ({ ...d })),
       owner_gates: db.prepare("SELECT batch_id, json FROM manifests WHERE status='active'").all().flatMap((r) => pendingOwnerGates(JSON.parse(r.json), allMessages(r.batch_id))),
       messages: db.prepare('SELECT seq, json FROM messages ORDER BY seq DESC LIMIT 200').all().map((r) => Object.assign(JSON.parse(r.json), { seq: r.seq })),
       deliveries: db.prepare('SELECT d.* FROM deliveries d JOIN messages m ON m.id=d.message_id ORDER BY m.seq DESC LIMIT 600').all(),

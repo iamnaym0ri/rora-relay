@@ -28,10 +28,10 @@ function mcp(calls) {
 }
 const post = { type: 'source-ready', recipients: ['imac'], satisfies: 'fixture-source', batch_id: 'SMOKE-1', manifest_rev: 1, task_id: 'publish-fixture',
   source: { repo: 'github.com/o/rora-relay', commit: 'd'.repeat(40), ref: 'smoke/x' }, evidence: ['sha256(fixtures/smoke.txt)=' + 'e'.repeat(64)], body: 'fixture ready', dedup_key: 'mcp-test-1' };
-test('initialize + tools/list exposes the four required tools (+ check_go)', async () => {
+test('initialize + tools/list exposes the four required tools (+ check_go, update_pinboard)', async () => {
   const [init, list] = await mcp([{ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }, { id: 2, method: 'tools/list' }]);
   assert.strictEqual(init.result.serverInfo.name, 'rora_relay');
-  assert.deepStrictEqual(list.result.tools.map((t) => t.name).sort(), ['acknowledge_message', 'check_go', 'post_message', 'read_inbox', 'set_task_status']);
+  assert.deepStrictEqual(list.result.tools.map((t) => t.name).sort(), ['acknowledge_message', 'check_go', 'post_message', 'read_inbox', 'set_task_status', 'update_pinboard']);
 });
 test('post_message publishes, and a retry reuses the same message id', async () => {
   const [a, b] = await mcp([{ id: 1, method: 'tools/call', params: { name: 'post_message', arguments: post } }, { id: 2, method: 'tools/call', params: { name: 'post_message', arguments: post } }]);
