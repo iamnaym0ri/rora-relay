@@ -52,7 +52,7 @@ How each managed agent was reached:
 
 ## 4. Blocker #6 (message #47: imac-start, grouped owner checks)
 
-**Open, partly evidenced (reconciled 08:45Z, updated 09:15Z with #68; first against #65 and `docs/reports/main-batch4/ios/unit-1-native.md`, sha256 `dbf76e59…`).** The iMac agent wrote that #47 is "superseded by the new capability". That is true for the need for routine owner touches, but not for the checks themselves. WebDriverAgent working is not enough to close it.
+**Open, partly evidenced (reconciled 08:45Z, updated 09:15Z with #68 and #78; first against #65 and `docs/reports/main-batch4/ios/unit-1-native.md`, sha256 `dbf76e59…`).** The iMac agent wrote that #47 is "superseded by the new capability". That is true for the need for routine owner touches, but not for the checks themselves. WebDriverAgent working is not enough to close it.
 
 | #47 check | Native evidence (#65) | Disposition |
 |---|---|---|
@@ -64,7 +64,7 @@ How each managed agent was reached:
 | Messages swipes | iPhone: none yet. (Android #74 natively reproduced the wrong DMs ↔ Look Into direction; that is Android evidence only) | iPhone **not collected** |
 | Look Into | none yet | **not collected** |
 | Picker Cancel | none yet | **not collected** |
-| Share / Search | Search typing and close in the capability proof; Share none | Search keyboard **observed**; Share **not collected** |
+| Share / Search | #78 (`71fab499`, unit 3): native Share scroll shows a persistent one-pixel image-coloured seam above the grip; recipient avatars are null because the backend hard-codes `profilePicture: null`; Search reveal/hide and the remove control's 76×40 oval (CSS specificity) observed natively. Search typing also in the capability proof | **observed natively** |
 
 - **Resolution.** It is resolved once every row has native evidence, or what is left is narrowed to one exact owner request for genuinely digitizer- or person-dependent behaviour.
 - **What's needed next.** No owner gesture is needed now. The remaining rows are the iMac's next native units (`imac-continue-after-source` started 08:41Z).
