@@ -1,0 +1,154 @@
+{
+  "batch_id": "ACCEPT-D3",
+  "revision": 1,
+  "approved_by": "owner",
+  "objectives": [
+    "D3: runner restarts reconcile running and waiting work without replay, on the Windows ws transport and on a daemon host."
+  ],
+  "acceptance_checks": [
+    "laptop runner restarted while d3-hold runs and d3-queued waits: reattaches to the running turn (reused ws server), keeps d3-queued queued, one turn each",
+    "server runner restarted while d3-server-hold waits for its inputs, and again while its turn runs: no replay, reattached, one turn",
+    "no completed task from earlier batches is re-run after the restarts"
+  ],
+  "exclusions": [
+    "Acceptance test only: no Rora repository access or changes of any kind",
+    "No builds, installs, phone operations, deployments, pushes or production access",
+    "No file changes; read-only commands in the relay-smoke worktree only"
+  ],
+  "roles": {
+    "server": {
+      "worktree": "relay-smoke",
+      "may_post": [
+        "source-ready",
+        "review-pass",
+        "blocked",
+        "informational"
+      ],
+      "capabilities": [
+        "acceptance-driver",
+        "acceptance-restart"
+      ]
+    },
+    "android": {
+      "worktree": "relay-smoke",
+      "may_post": [
+        "review-pass",
+        "blocked",
+        "informational"
+      ],
+      "capabilities": [
+        "acceptance-restart"
+      ]
+    }
+  },
+  "sources": {
+    "d3-source-a": "server",
+    "d3-source-b": "server"
+  },
+  "production": {
+    "allowed": false,
+    "note": "Production approvals are separate and never granted by rora-relay."
+  },
+  "devices": {},
+  "budgets": {
+    "max_turns_per_role": 4,
+    "turn_timeout_minutes": 15,
+    "max_attempts": 1,
+    "max_cycles": 2,
+    "retry_backoff_seconds": [
+      30,
+      120
+    ]
+  },
+  "tasks": [
+    {
+      "id": "d3-hold",
+      "owner": "android",
+      "capability": "acceptance-restart",
+      "requires": [
+        {
+          "type": "source-ready",
+          "from": "server",
+          "satisfies": "d3-source-a"
+        }
+      ],
+      "produces": [
+        {
+          "type": "review-pass",
+          "satisfies": "d3-hold-done",
+          "recipients": [
+            "server"
+          ]
+        }
+      ],
+      "retry_safe": false,
+      "allowed_side_effects": [],
+      "instructions": "ACCEPTANCE TEST ONLY. Read-only: change nothing anywhere, run no git command other than `git status --short`, and never touch the Rora repository. D3 (restart reconciliation), long task: the laptop runner is deliberately restarted while this turn runs; just carry on. Use the input's source (repo, ref, commit) unchanged in your handoff; it is only a label for this test, so do not fetch, check out or inspect it. Run `git status --short` in the relay-smoke worktree. Run one harmless wait of 240 seconds (`sleep 240` on macOS/Linux, `Start-Sleep -Seconds 240` in PowerShell; give the command a timeout of at least 300 seconds). If the shell tool returns before the wait finishes, keep waiting on that same command; never start a second wait. Then publish review-pass satisfies=d3-hold-done recipients=[server] with evidence `d3-hold: waited 240 s; worktree unchanged`."
+    },
+    {
+      "id": "d3-queued",
+      "owner": "android",
+      "capability": "acceptance-restart",
+      "requires": [
+        {
+          "type": "source-ready",
+          "from": "server",
+          "satisfies": "d3-source-b"
+        }
+      ],
+      "produces": [
+        {
+          "type": "review-pass",
+          "satisfies": "d3-queued-done",
+          "recipients": [
+            "server"
+          ]
+        }
+      ],
+      "retry_safe": false,
+      "allowed_side_effects": [],
+      "instructions": "ACCEPTANCE TEST ONLY. Read-only: change nothing anywhere, run no git command other than `git status --short`, and never touch the Rora repository. D3 (restart reconciliation), queued task. Use the input's source (repo, ref, commit) unchanged in your handoff; it is only a label for this test, so do not fetch, check out or inspect it. Run `git status --short` in the relay-smoke worktree. Then publish review-pass satisfies=d3-queued-done recipients=[server] with evidence `d3-queued: ran once after d3-hold; worktree unchanged`."
+    },
+    {
+      "id": "d3-server-hold",
+      "owner": "server",
+      "capability": "acceptance-restart",
+      "requires": [
+        {
+          "type": "review-pass",
+          "from": "android",
+          "satisfies": "d3-hold-done",
+          "bind_to": "d3-source-a"
+        },
+        {
+          "type": "review-pass",
+          "from": "android",
+          "satisfies": "d3-queued-done",
+          "bind_to": "d3-source-b"
+        }
+      ],
+      "produces": [
+        {
+          "type": "review-pass",
+          "satisfies": "d3-server-done",
+          "recipients": [
+            "android"
+          ]
+        }
+      ],
+      "retry_safe": false,
+      "allowed_side_effects": [],
+      "instructions": "ACCEPTANCE TEST ONLY. Read-only: change nothing anywhere, run no git command other than `git status --short`, and never touch the Rora repository. D3 (restart reconciliation), server task: the server runner is deliberately restarted while this turn runs; just carry on. Use the input's source (repo, ref, commit) unchanged in your handoff; it is only a label for this test, so do not fetch, check out or inspect it. Use the d3-hold-done input's source. Run `git status --short` in the relay-smoke worktree. Run one harmless wait of 150 seconds (`sleep 150` on macOS/Linux, `Start-Sleep -Seconds 150` in PowerShell; give the command a timeout of at least 210 seconds). If the shell tool returns before the wait finishes, keep waiting on that same command; never start a second wait. Then publish review-pass satisfies=d3-server-done recipients=[android] with evidence `d3-server-hold: waited 150 s; worktree unchanged`."
+    }
+  ],
+  "completion": {
+    "requires": [
+      {
+        "type": "review-pass",
+        "from": "server",
+        "satisfies": "d3-server-done",
+        "bind_to": "d3-source-a"
+      }
+    ]
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "batch_id": "ACCEPT-D2",
+  "revision": 1,
+  "approved_by": "owner",
+  "objectives": [
+    "D2: an agent that is busy queues its next eligible input and starts it only after the current turn completes."
+  ],
+  "acceptance_checks": [
+    "d2-second is queued (scheduled, queue length 1) while d2-first runs",
+    "d2-second starts only after d2-first completed; one turn each"
+  ],
+  "exclusions": [
+    "Acceptance test only: no Rora repository access or changes of any kind",
+    "No builds, installs, phone operations, deployments, pushes or production access",
+    "No file changes; read-only commands in the relay-smoke worktree only"
+  ],
+  "roles": {
+    "server": {
+      "worktree": "relay-smoke",
+      "may_post": [
+        "source-ready",
+        "review-pass",
+        "informational"
+      ],
+      "capabilities": [
+        "acceptance-driver"
+      ]
+    },
+    "imac": {
+      "worktree": "relay-smoke",
+      "may_post": [
+        "review-pass",
+        "blocked",
+        "informational"
+      ],
+      "capabilities": [
+        "acceptance-queue"
+      ]
+    }
+  },
+  "sources": {
+    "d2-source-a": "server",
+    "d2-source-b": "server"
+  },
+  "production": {
+    "allowed": false,
+    "note": "Production approvals are separate and never granted by rora-relay."
+  },
+  "devices": {},
+  "budgets": {
+    "max_turns_per_role": 4,
+    "turn_timeout_minutes": 15,
+    "max_attempts": 1,
+    "max_cycles": 2,
+    "retry_backoff_seconds": [
+      30,
+      120
+    ]
+  },
+  "tasks": [
+    {
+      "id": "d2-first",
+      "owner": "imac",
+      "capability": "acceptance-queue",
+      "requires": [
+        {
+          "type": "source-ready",
+          "from": "server",
+          "satisfies": "d2-source-a"
+        }
+      ],
+      "produces": [
+        {
+          "type": "review-pass",
+          "satisfies": "d2-first-done",
+          "recipients": [
+            "server"
+          ]
+        }
+      ],
+      "retry_safe": false,
+      "allowed_side_effects": [],
+      "instructions": "ACCEPTANCE TEST ONLY. Read-only: change nothing anywhere, run no git command other than `git status --short`, and never touch the Rora repository. D2 (busy agent queues), first task. Use the input's source (repo, ref, commit) unchanged in your handoff; it is only a label for this test, so do not fetch, check out or inspect it. Run `git status --short` in the relay-smoke worktree. Run one harmless wait of 90 seconds (`sleep 90` on macOS/Linux, `Start-Sleep -Seconds 90` in PowerShell; give the command a timeout of at least 150 seconds). If the shell tool returns before the wait finishes, keep waiting on that same command; never start a second wait. Then publish review-pass satisfies=d2-first-done recipients=[server] with evidence `d2-first: waited 90 s; worktree unchanged`."
+    },
+    {
+      "id": "d2-second",
+      "owner": "imac",
+      "capability": "acceptance-queue",
+      "requires": [
+        {
+          "type": "source-ready",
+          "from": "server",
+          "satisfies": "d2-source-b"
+        }
+      ],
+      "produces": [
+        {
+          "type": "review-pass",
+          "satisfies": "d2-second-done",
+          "recipients": [
+            "server"
+          ]
+        }
+      ],
+      "retry_safe": false,
+      "allowed_side_effects": [],
+      "instructions": "ACCEPTANCE TEST ONLY. Read-only: change nothing anywhere, run no git command other than `git status --short`, and never touch the Rora repository. D2 (busy agent queues), second task. Use the input's source (repo, ref, commit) unchanged in your handoff; it is only a label for this test, so do not fetch, check out or inspect it. Run `git status --short` in the relay-smoke worktree. Then publish review-pass satisfies=d2-second-done recipients=[server] with evidence `d2-second: ran after d2-first; worktree unchanged`."
+    }
+  ],
+  "completion": {
+    "requires": [
+      {
+        "type": "review-pass",
+        "from": "imac",
+        "satisfies": "d2-first-done",
+        "bind_to": "d2-source-a"
+      },
+      {
+        "type": "review-pass",
+        "from": "imac",
+        "satisfies": "d2-second-done",
+        "bind_to": "d2-source-b"
+      }
+    ]
+  }
+}

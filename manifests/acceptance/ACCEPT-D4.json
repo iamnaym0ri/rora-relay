@@ -1,0 +1,161 @@
+{
+  "batch_id": "ACCEPT-D4",
+  "revision": 1,
+  "approved_by": "owner",
+  "objectives": [
+    "D4: while the owner's global pause is on, an eligible request starts no Codex turn on any machine; after resume each starts exactly once."
+  ],
+  "acceptance_checks": [
+    "no turn starts on server, laptop or iMac while paused; each runner reports paused (idle)",
+    "after resume each machine runs its task exactly once; batch completes"
+  ],
+  "exclusions": [
+    "Acceptance test only: no Rora repository access or changes of any kind",
+    "No builds, installs, phone operations, deployments, pushes or production access",
+    "No file changes; read-only commands in the relay-smoke worktree only"
+  ],
+  "roles": {
+    "server": {
+      "worktree": "relay-smoke",
+      "may_post": [
+        "review-pass",
+        "blocked",
+        "informational"
+      ],
+      "capabilities": [
+        "acceptance-pause"
+      ]
+    },
+    "android": {
+      "worktree": "relay-smoke",
+      "may_post": [
+        "review-pass",
+        "blocked",
+        "informational"
+      ],
+      "capabilities": [
+        "acceptance-pause"
+      ]
+    },
+    "imac": {
+      "worktree": "relay-smoke",
+      "may_post": [
+        "review-pass",
+        "blocked",
+        "informational"
+      ],
+      "capabilities": [
+        "acceptance-pause"
+      ]
+    }
+  },
+  "sources": {},
+  "production": {
+    "allowed": false,
+    "note": "Production approvals are separate and never granted by rora-relay."
+  },
+  "devices": {},
+  "budgets": {
+    "max_turns_per_role": 4,
+    "turn_timeout_minutes": 15,
+    "max_attempts": 1,
+    "max_cycles": 2,
+    "retry_backoff_seconds": [
+      30,
+      120
+    ]
+  },
+  "tasks": [
+    {
+      "id": "d4-server",
+      "owner": "server",
+      "capability": "acceptance-pause",
+      "requires": [
+        {
+          "type": "request",
+          "from": "owner",
+          "satisfies": "d4-start"
+        }
+      ],
+      "produces": [
+        {
+          "type": "review-pass",
+          "satisfies": "d4-server-done",
+          "recipients": [
+            "android"
+          ]
+        }
+      ],
+      "retry_safe": false,
+      "allowed_side_effects": [],
+      "instructions": "ACCEPTANCE TEST ONLY. Read-only: change nothing anywhere, run no git command other than `git status --short`, and never touch the Rora repository. D4 (global pause). Use source {repo: github.com/iamnaym0ri/rora-relay, ref: smoke/android-mva6imxl-ew8tm, commit: c90a6a0567ffe405bd3dd2f201337bfc0b86d04b} in your handoff; it is only a label for this test, so do not fetch, check out or inspect it. Run `git status --short` in the relay-smoke worktree. Then publish review-pass satisfies=d4-server-done recipients=[android] with evidence `d4-server: started after the owner resumed`."
+    },
+    {
+      "id": "d4-android",
+      "owner": "android",
+      "capability": "acceptance-pause",
+      "requires": [
+        {
+          "type": "request",
+          "from": "owner",
+          "satisfies": "d4-start"
+        }
+      ],
+      "produces": [
+        {
+          "type": "review-pass",
+          "satisfies": "d4-android-done",
+          "recipients": [
+            "server"
+          ]
+        }
+      ],
+      "retry_safe": false,
+      "allowed_side_effects": [],
+      "instructions": "ACCEPTANCE TEST ONLY. Read-only: change nothing anywhere, run no git command other than `git status --short`, and never touch the Rora repository. D4 (global pause). Use source {repo: github.com/iamnaym0ri/rora-relay, ref: smoke/android-mva6imxl-ew8tm, commit: c90a6a0567ffe405bd3dd2f201337bfc0b86d04b} in your handoff; it is only a label for this test, so do not fetch, check out or inspect it. Run `git status --short` in the relay-smoke worktree. Then publish review-pass satisfies=d4-android-done recipients=[server] with evidence `d4-android: started after the owner resumed`."
+    },
+    {
+      "id": "d4-imac",
+      "owner": "imac",
+      "capability": "acceptance-pause",
+      "requires": [
+        {
+          "type": "request",
+          "from": "owner",
+          "satisfies": "d4-start"
+        }
+      ],
+      "produces": [
+        {
+          "type": "review-pass",
+          "satisfies": "d4-imac-done",
+          "recipients": [
+            "server"
+          ]
+        }
+      ],
+      "retry_safe": false,
+      "allowed_side_effects": [],
+      "instructions": "ACCEPTANCE TEST ONLY. Read-only: change nothing anywhere, run no git command other than `git status --short`, and never touch the Rora repository. D4 (global pause). Use source {repo: github.com/iamnaym0ri/rora-relay, ref: smoke/android-mva6imxl-ew8tm, commit: c90a6a0567ffe405bd3dd2f201337bfc0b86d04b} in your handoff; it is only a label for this test, so do not fetch, check out or inspect it. Run `git status --short` in the relay-smoke worktree. Then publish review-pass satisfies=d4-imac-done recipients=[server] with evidence `d4-imac: started after the owner resumed`."
+    }
+  ],
+  "completion": {
+    "requires": [
+      {
+        "type": "review-pass",
+        "from": "server",
+        "satisfies": "d4-server-done"
+      },
+      {
+        "type": "review-pass",
+        "from": "android",
+        "satisfies": "d4-android-done"
+      },
+      {
+        "type": "review-pass",
+        "from": "imac",
+        "satisfies": "d4-imac-done"
+      }
+    ]
+  }
+}

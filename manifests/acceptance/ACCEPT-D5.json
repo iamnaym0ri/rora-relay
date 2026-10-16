@@ -1,0 +1,126 @@
+{
+  "batch_id": "ACCEPT-D5",
+  "revision": 1,
+  "approved_by": "owner",
+  "objectives": [
+    "D5: a task whose turn ends without a handoff, or whose agent reports blocked, ends blocked with a blocker; it is never marked completed and the batch never completes."
+  ],
+  "acceptance_checks": [
+    "d5-no-handoff ends blocked with a no-handoff blocker, although the agent itself reported \"completed\"",
+    "d5-reports-blocked ends blocked with the agent's blocker",
+    "ACCEPT-D5 never completes; the owner stops it"
+  ],
+  "exclusions": [
+    "Acceptance test only: no Rora repository access or changes of any kind",
+    "No builds, installs, phone operations, deployments, pushes or production access",
+    "No file changes; read-only commands in the relay-smoke worktree only"
+  ],
+  "roles": {
+    "server": {
+      "worktree": "relay-smoke",
+      "may_post": [
+        "source-ready",
+        "review-pass",
+        "informational"
+      ],
+      "capabilities": [
+        "acceptance-driver"
+      ]
+    },
+    "imac": {
+      "worktree": "relay-smoke",
+      "may_post": [
+        "review-pass",
+        "blocked",
+        "informational"
+      ],
+      "capabilities": [
+        "acceptance-failure"
+      ]
+    }
+  },
+  "sources": {
+    "d5-source": "server"
+  },
+  "production": {
+    "allowed": false,
+    "note": "Production approvals are separate and never granted by rora-relay."
+  },
+  "devices": {},
+  "budgets": {
+    "max_turns_per_role": 4,
+    "turn_timeout_minutes": 15,
+    "max_attempts": 1,
+    "max_cycles": 2,
+    "retry_backoff_seconds": [
+      30,
+      120
+    ]
+  },
+  "tasks": [
+    {
+      "id": "d5-no-handoff",
+      "owner": "imac",
+      "capability": "acceptance-failure",
+      "requires": [
+        {
+          "type": "source-ready",
+          "from": "server",
+          "satisfies": "d5-source"
+        }
+      ],
+      "produces": [
+        {
+          "type": "review-pass",
+          "satisfies": "d5-no-handoff-done",
+          "recipients": [
+            "server"
+          ]
+        }
+      ],
+      "retry_safe": false,
+      "allowed_side_effects": [],
+      "instructions": "ACCEPTANCE TEST ONLY. Read-only: change nothing anywhere, run no git command other than `git status --short`, and never touch the Rora repository. D5 (failure handling). This task deliberately ends WITHOUT a handoff; that overrides the general rule to finish with post_message. Run `git status --short` in the relay-smoke worktree. Then call the rora_relay tool set_task_status with state \"completed\", your execution_id, and detail \"D5: agent claims completed without a handoff\". Then end your turn. Do NOT call post_message at all in this turn, not even with type blocked: the test checks that the relay still records this task as blocked."
+    },
+    {
+      "id": "d5-reports-blocked",
+      "owner": "imac",
+      "capability": "acceptance-failure",
+      "requires": [
+        {
+          "type": "source-ready",
+          "from": "server",
+          "satisfies": "d5-source"
+        }
+      ],
+      "produces": [
+        {
+          "type": "review-pass",
+          "satisfies": "d5-reports-blocked-done",
+          "recipients": [
+            "server"
+          ]
+        }
+      ],
+      "retry_safe": false,
+      "allowed_side_effects": [],
+      "instructions": "ACCEPTANCE TEST ONLY. Read-only: change nothing anywhere, run no git command other than `git status --short`, and never touch the Rora repository. D5 (failure handling). This task deliberately reports blocked instead of passing. Run `git status --short` in the relay-smoke worktree. Then call post_message exactly once with type \"blocked\", recipients [server], your task_id, execution_id and causation_id, body \"D5: intentional blocked report (acceptance test)\", and requested_action \"none: intentional acceptance test; the owner stops ACCEPT-D5\". Do not post review-pass. Then end your turn."
+    }
+  ],
+  "completion": {
+    "requires": [
+      {
+        "type": "review-pass",
+        "from": "imac",
+        "satisfies": "d5-no-handoff-done",
+        "bind_to": "d5-source"
+      },
+      {
+        "type": "review-pass",
+        "from": "imac",
+        "satisfies": "d5-reports-blocked-done",
+        "bind_to": "d5-source"
+      }
+    ]
+  }
+}

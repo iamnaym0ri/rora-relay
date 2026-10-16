@@ -52,6 +52,7 @@ async function runTurn(th, turn, text) {
   if (turn.status !== 'inProgress') return; // interrupted while "thinking"
   if (b.mode === 'fail' && attemptsByTask[task] <= (b.fail_attempts || 99)) return finish('failed', 'simulated model error');
   if (b.mode === 'fail-after-effect') { effect('./gradlew installDebug'); return finish('failed', 'simulated failure after a side effect'); }
+  if (b.claim_completed) await ops.setTaskStatus(cfg, { state: 'completed', execution_id: execId, detail: 'simulated agent claim' }).catch(() => {});
   if (b.mode === 'noop') return finish('completed');
   if (b.mode === 'approval') {
     const reqId = `req-${turn.id.slice(0, 8)}`;
@@ -99,7 +100,7 @@ async function runTurn(th, turn, text) {
     } else if (STANDARD[task]) {
       post = await STANDARD[task]({ text, execId, wt, git, effect, m });
     } else {
-      post = { type: b.post_type || 'review-pass', satisfies: b.satisfies || `${task}-done`, recipients: b.recipients || ['server', 'android', 'imac'].filter((r) => r !== ROLE), source: { repo: 'local-test/relay-smoke', commit: 'a'.repeat(40) }, evidence: ['simulated'], body: `${task} done` };
+      post = { type: b.post_type || 'review-pass', satisfies: b.satisfies || `${task}-done`, recipients: b.recipients || ['server', 'android', 'imac'].filter((r) => r !== ROLE), source: { repo: 'local-test/relay-smoke', commit: (b.echo_source && m(/commit ([0-9a-f]{40})/)) || 'a'.repeat(40) }, evidence: ['simulated'], body: `${task} done` };
     }
     const r = await ops.postMessage(cfg, Object.assign(post, { task_id: task, execution_id: execId, causation_id: causation }));
     turn.items.push({ type: 'mcpToolCall', id: uuid(), server: 'rora_relay', tool: 'post_message', status: 'completed' });
