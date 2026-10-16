@@ -15,7 +15,7 @@ This is a preparation receipt. It claims no installation, deployment, product co
 | Manifest | `manifests/main-b4/MAIN-B4.json`, sha256 `aad91c61595fd5ab941040c9dda329b62de66564104c58236451688b1874c6a3`, 27 tasks. Brief sha256 `f998781e…` (33 772 bytes = Appendix A + Appendix C verbatim, plus a header) |
 | Role briefs (pinned) | server `791b92c1…`, android `5bc9b08f…`, imac `bc3cceeb…` (`docs/batch4/roles/*.md`) |
 | Context index | `docs/batch4/README.md`, with ledger, baseline, primer, workflow, notifications, checkpoints, launch and injections alongside it |
-| Relay fix (not deployed) | `fix/main-b4-owner-attention` at `b5b1f727b3b4f478ccd2f3a6d15672ada6f946e7`. Owner alerts, an undelivered-blocker/status queue, owner retry. 38/38 unit and 50/50 simulated end-to-end checks pass |
+| Relay fix (deployed, §7) | `fix/main-b4-owner-attention` (`b5b1f727` + `78de0ac5`), merged into relay `main` at `8f8edd5a`; all three hosts now run `ae6e479`. Owner alerts, an undelivered-blocker/status queue, owner retry |
 
 **Publication safety.**
 - The relay repository has no CI and no auto-pull.
@@ -44,8 +44,8 @@ This is a preparation receipt. It claims no installation, deployment, product co
 | Host | Batch 4 worktree | Config | Role brief | Checkpoint | Runner | Receipt |
 |---|---|---|---|---|---|---|
 | server | `/home/iamnaym0ri/projects/rora-main-b4` (fresh clone), `server/main-batch4` @ R12, clean, not pushed | `worktrees.rora` set. Backup `config.json.pre-main-b4-20261016T044804Z` (0600) | installed, hash matches | `~/.config/rora-relay/checkpoint.md` (5.3 kB) plus `checkpoints/server.md` | refreshed at an idle boundary (04:48Z); daemon pid 135717 untouched; doctor `worktree rora` ok | **done** |
-| android (laptop) | to be created: `C:\rw\main-b4` on `android/main-batch4` @ R12 | pending | pending | pending (`prep/main-b4-android`) | refresh pending (ws 7320 app-server kept) | **outstanding:** `injections/laptop.md` |
-| imac | to be created: `/Users/josh/Projects/rora-main-b4` on `ios/main-batch4` @ R12 | pending | pending | pending (`prep/main-b4-imac`) | refresh pending (daemon kept) | **outstanding:** `injections/imac.md` |
+| android (laptop) | `C:\rw\main-b4` (fresh HTTPS clone), `android/main-batch4` @ R12, clean, not pushed | `worktrees.rora` set. Backup `config.json.pre-main-b4-20261016T051913Z` (owner-only ACL) | installed, hash matches | `prep/main-b4-android` `f48b7eb5` (7 802 bytes) | on the rollout revision `ae6e479` (06:44Z, pid 24728); ws app-server pid 596 unchanged; doctor 10/10. Notifier installed, test heard | **done** (§9, §10) |
+| imac | `/Users/josh/Projects/rora-main-b4` (fresh clone), `ios/main-batch4` @ R12, clean, not pushed | `worktrees.rora` set. Backup `config.json.pre-main-b4-20261016T052217Z` (0600) | installed, hash matches | `prep/main-b4-imac` `7284743d` (9 547 bytes) | on the rollout revision `ae6e479` (06:45Z, pid 18355); daemon pids 755/11794 unchanged; doctor 10/10 | **done** (§9, §10) |
 
 ## 4. Workflow (supported transitions)
 
@@ -88,9 +88,9 @@ This is a preparation receipt. It claims no installation, deployment, product co
   - Actual iPhone touch/keyboard evidence is required for section 1 and the caret. If indispensable, the iMac asks the owner for one gesture.
 - **Budgets:** 45 turns per role; a 180-min turn alert, never killed; 2 attempts, automatic only without side effects or for retry-safe tasks; per-task cycles from 1 to 12. Exhaustion raises a blocker, and the owner stops, retries (with the fix) or registers a new revision (L2).
 - **Notifications.**
-  - **Today:** the dashboard only; no webhook configured.
-  - **Prepared:** one minimal alert per new blocker, per pending owner decision and per completed batch, with the dashboard link and dedup, retried on failure.
-  - **Channel:** the owner's choice, ntfy with a random topic recommended (`notifications.md`). No account was created and no message was sent.
+  - **In place:** every attention event is recorded once and served read-only by `GET /v1/owner/attention`. No webhook is configured.
+  - **Alarm:** the owner's laptop rings for each new blocker, pending owner decision and completed batch, with the reason and the dashboard link, deduplicated, at most 3 times (`notifications.md`, §10).
+  - **Channel:** the laptop alarm (D3). ntfy is not used: no server, account or topic was created, and `rora-watchdog` was not touched.
 - **Interpretations kept visible, not decided here:**
   - **B4-08.5 "50 MB per file":** the server's contract must state the exact byte threshold and apply it at every layer. The value appears in the release proposal.
   - **B4-10.3 favourites "earliest favourited first":** taken from the owner's "chronological order".
@@ -100,12 +100,12 @@ This is a preparation receipt. It claims no installation, deployment, product co
 | Item | Status |
 |---|---|
 | ACCEPT-D5 | **already stopped** (03:31:54Z), blockers resolved. No action |
-| Dry-run brief | **your choice** (`launch.md` O4): run as documented, run the relay-fixture equivalent of this exact graph, or waive it with the stated evidence and residual limit. No waiver has been recorded |
+| Dry-run brief | **waived by the owner** (D2), with the existing acceptance evidence kept and the residual limit recorded |
 | Branch protection on Rora `main` | not verifiable from the server (no GitHub API credential). Recommended, not required by this workflow |
 | Power-cycle persistence | board and runner units are enabled with linger, so they start with WSL; nothing starts WSL after a Windows reboot (no keep-alive task found). Recommended for unattended running |
-| Server SSH agent | reload with a 24 h lifetime right before launch (O2) |
-| Owner alerts | choose O3a (approve the fix plus a channel) or O3b (dashboard only) |
-| Standing phone terms | one sentence (O5) |
+| Server SSH agent | **reloaded** by the owner at about 05:15Z (D7); key loaded at 06:55Z. If a push later fails, the server publishes `blocked` naming the reload step (O2) |
+| Owner alerts | **done:** laptop alarm installed, test heard (D3, §10) |
+| Standing phone terms | **given** (D4); sent as the L5 `phones-available` request at launch |
 | Interactive work | keep it out of the Batch 4 worktrees during the batch (O7) |
 
 ## 7. Rollout and owner decisions (2026-10-16, about 05:15–05:30Z)
@@ -139,14 +139,89 @@ This is a preparation receipt. It claims no installation, deployment, product co
 
 ## 8. Readiness
 
-**Not ready to launch yet.** One prerequisite remains: **the laptop and iMac receipts.**
-- **Laptop:** the setup injection evidence (`laptop.md`), plus the rollout evidence (`rollout-laptop.md`), including the owner's confirmation of the audible test.
-- **iMac:** the setup injection evidence (`imac.md`), plus the rollout evidence (`rollout-imac.md`).
-
-When those reconcile (role brief match, `worktrees.rora` mapped and clean on R12, checkpoint published, runner refreshed on the rollout revision with its app-server/daemon unchanged, doctor OK, notifier test heard), the owner runs the launch block in `launch.md`:
+**Ready to launch** (2026-10-16, about 06:55Z). Every receipt is in and reconciled: setup (§9) and rollout (§10). The launch is authorized (D5), so the owner runs the launch block in `launch.md`:
 1. register;
 2. check;
 3. kickoff, in a separate step;
 4. the `phones-available` request.
 
-The launch is authorized (D5), and the hidden token prompt is only the credential step.
+The hidden token prompt is only the credential step.
+
+## 9. Setup receipts reconciled (2026-10-16, about 06:40Z)
+
+The owner relayed both setup evidence blocks. The server checked them against GitHub and the board, read-only.
+
+**Checked from the server**
+- **Checkpoint branches.** Each adds exactly one file on top of the context commit `6df21626`, and nothing else:
+  - `prep/main-b4-android` = `f48b7eb52ba28a5d844dbfc6c27dac8f7a0950f4`: `docs/batch4/checkpoints/android.md`, 7 802 bytes;
+  - `prep/main-b4-imac` = `7284743d90e687053e50f1efcd9078b25ec04d0a`: `docs/batch4/checkpoints/imac.md`, 9 547 bytes.
+  - Both are under the 12 000-character import limit, follow `TEMPLATE.md`, and contain no credentials (pattern scan plus a full read).
+- **Rora origin is unchanged** (`git ls-remote`): `server/feed-batch3` `a85ec0ef`, `android/feed-repair-batch3` `69b976ad`, `ios/feed-batch1-review` `3a1c2cb6`, `main` `b4642c05`. No `*batch4*` branches exist yet.
+- **Board** (read-only database query):
+  - all three runners heartbeat (within 30 s), idle, Codex connected, not paused: android `ws` 0.162.1, imac `daemon` 0.163.0, server `daemon` 0.163.0, all with full access;
+  - android and imac show a stale `last_error "fetch failed"` from the 05:27Z board restart; it clears on their next runner start;
+  - MAIN-B4 is not registered; the last message is still seq 41, with none since 04:00Z; no open blockers; no notifications.
+- **Host service checkouts.** `bd58876` (laptop) and `062600c` (iMac) are both ancestors of relay `main`, so the rollout's `--ff-only` applies cleanly.
+
+**Taken from the receipts (host-local, not re-checkable from here)**
+
+| Check | Laptop (android) | iMac |
+|---|---|---|
+| `role-files.js check` | `ok: true`, brief `5bc9b08f…` matches | `ok: true`, brief `bc3cceeb…` matches |
+| Worktree | `C:/rw/main-b4`, `android/main-batch4` @ `8de78a8b`, 0 dirty, C ancestor, three tree pins match | `/Users/josh/Projects/rora-main-b4`, `ios/main-batch4` @ `8de78a8b`, 0 dirty, C ancestor, three tree pins match |
+| Runner | one runner, 32224 → 12556, idle, 0 MAIN-B4 sessions | one runner, 12259 → 17787, idle, 0 MAIN-B4 sessions |
+| Shared Codex | `codex.exe` pid 596 (ws 7320), same CreationDate before and after; launchers unchanged | daemon pids 755 and 11794 before and after |
+| Doctor | all pass, `worktree rora` ok | 10/10, `worktree rora` ok |
+| Board / phone | nothing posted; nothing installed | nothing posted; nothing installed |
+
+**Deviations, accepted**
+- **Laptop, HTTPS clone.** SSH to GitHub is refused for that account, and every existing laptop clone uses HTTPS. The Android R12 receipt `69b976ad` was published from such a clone, so publication works the same way; a push was not re-tested.
+- **Laptop, checkpoint header time.** It says 05:25Z but the file was written at about 05:19–05:20Z. Nothing depends on it; the correction is in the laptop report.
+- **iMac, git authentication.** The Batch 4 clone's `core.sshCommand` reads the key through the macOS keychain, the same as the relay clones, so fetch and push survive a reboot. That key authenticates as the owner's account, so "never push `main`" is policy, not a technical limit, on the iMac (as on the server).
+- **iMac, checkpoint commit.** Committed under the owner's git identity with a Co-Authored-By line.
+- **iMac, clone exit code.** Blank because of a zsh quirk; confirmed separately with `git fsck --connectivity-only` and the ref and tree checks.
+
+**Facts the managed sessions inherit** (both are in the published checkpoints, which each role imports in its first turn)
+- **Android install.**
+  - Builds must set `RORA_APP_ID=com.rorasocial.app`, because `build.gradle` defaults to `com.rorasocial.trial`, which is not on the phone.
+  - No release keystore exists; only the debug keystore is present. The installed app has a single signer, `c786ac4e`, unchanged since R12 was upgraded in place on 2026-10-14, so the debug keystore is probably that signer. This is **unverified**. The Android session must confirm the match before installing.
+- **iPhone.**
+  - Real finger, swipe and keyboard input needs the owner: B4-01.6, B4-01.7, section 7, the caret (B4-03.6) and Create Verse focus (section 12). The iOS project has no UI-testing target. The iMac batches all gestures into its single `iphone-observation` request (L3).
+  - The phone was on the network tunnel only. The iMac's notes say Web Inspector, which it used to inspect drafts at R12, needs the USB cable. Plugging the cable in before the iPhone release lets the fresh preservation check run.
+- **iMac, owner process.** The owner's `relay watch` (pid 13439) is still attached to the SMOKE-2 managed thread. Watching never starts a turn, so it was left alone.
+
+**Other Rora checkouts on both hosts:** listed, none changed, none in use by a build. Dirty files in them were left untouched.
+
+**Still for the server's managed session:** reconcile the iPhone R12 receipt `3a1c2cb6`, its first task (`roles/server.md`).
+
+## 10. Rollout receipts reconciled (2026-10-16, about 06:55Z)
+
+**Taken from the receipts (host-local)**
+
+| Check | Laptop (android) | iMac |
+|---|---|---|
+| Relay service checkout | fast-forwarded `bd58876` → `ae6e479`, `main`, clean | fast-forwarded `062600c` → `ae6e479`, `main`, clean |
+| Fix included (`78de0ac5` ancestor) | yes (exit 0) | yes |
+| `src` diff since `8a9a735` | only `board.js`, `runner.js`, `ops.js`, `cli.js`, `mcp.js` (225 insertions, 26 deletions) | the same five files and counts |
+| `role-files.js check` | `ok: true`, brief matches, worktree clean on R12, runner idle | `ok: true`, brief matches, worktree clean on R12, runner idle |
+| Runner | 12556 → 24728 at 06:43:58Z / 06:44:02Z, "connected … via ws (reused server)", exactly one | 17787 → 18355 at 06:45:25Z / 06:45:26Z, "connected … via daemon", exactly one |
+| Shared Codex | `codex.exe` pid 596, same CreationDate; launchers 11548 and 24516 unchanged | daemon pids 755 and 11794 unchanged |
+| Doctor | 10/10 | 10/10 (see the note below) |
+| Board / phone / volume | nothing posted; volume neither changed nor queried | nothing posted; nothing installed |
+
+**Owner alarm (laptop)**
+- `-Check`: `feed ok: 0 events, 0 still open, dashboard http://100.101.215.2:7311/`.
+- Audible test: rang at 06:48:58Z. `test-result.txt` = `heard-and-acknowledged 2026-10-16T06:49:02Z`. The owner's words: **"Heard it clearly"**.
+- Logon task `rora-relay-notifier` is Running, with exactly one notifier process (pid 20076). Log: `notifier started (board http://100.101.215.2:7311, poll 15s, ring 120s x3, re-ring 10 min, sound wav)`.
+- The laptop session read both scripts before running them: read-only toward the board, no token output, no volume change.
+
+**Checked from the server** (read-only)
+- Board: all three runners heartbeat, idle, Codex connected, not paused, and `last_error` is now null on every runner (the stale "fetch failed" cleared on restart). MAIN-B4 is not registered. The last message is still seq 41, with no open blockers, no notifications and no audit entries since 06:00Z.
+- Server: relay service checkout `ae6e479`, clean. Board and runner units active. Shared daemon pid 135717 present and untouched. `role-files.js check` `ok: true` (brief `791b92c1…` matches, worktree clean on R12, runner idle). The context checkout contains `b184fe58`, and the manifest sha256 is `aad91c61…`. The SSH agent has its key loaded.
+
+**Notes, accepted**
+- **iMac doctor PATH.** The injection's literal `doctor` gives 9/10 there ("tailscale CLI not found"), because the Tailscale CLI lives only inside the app bundle. With `/Applications/Tailscale.app/Contents/MacOS` on PATH, as in every earlier doctor run on that Mac, it is 10/10 and the iMac is online. The rollout did not change this check, and the runner does not use the Tailscale CLI.
+- **Context checkouts stay at `6df21626`** on all three hosts. They contain the manifest commit, and the manifest, brief and role briefs are unchanged since. `prep/main-b4` moved only for documentation.
+- **One `fetch failed`** in each host's runner log at 05:27Z: the board restart. Both runners kept running.
+- The iMac session checked that `package.json` changes only the test script (no dependency install needed) and ran `node --check` on the five files before restarting.
+
