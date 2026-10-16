@@ -100,7 +100,8 @@ class Runner {
       host: os.hostname(), platform: `${process.platform}-${os.release()}`, node: process.version, codex_version: this.codexVersion,
       codex_transport: this.transport || null, full_access: Boolean(threadAccess(this.cfg).sandbox),
       codex_connected: Boolean(this.codex), queue_length: this.queueLength || 0, last_error: this.lastError,
-      active: a ? { execution_id: a.id, task_id: a.task_id, state: a.state, thread_id: a.thread_id, turn_id: a.turn_id, started_at: a.started_at } : null,
+      active: a ? { execution_id: a.id, task_id: a.task_id, state: a.state, thread_id: a.thread_id, turn_id: a.turn_id, started_at: a.started_at,
+        confirmed_at: this.turnSeen && this.turnSeen.id === a.id ? new Date(this.turnSeen.at).toISOString() : null } : null,
       effective_pause: ep,
     };
     try { this.controls = await this.board.heartbeat(state); this.lastBoardOk = Date.now(); this.lastHeartbeat = Date.now(); this.lastReportedPause = ep; } catch (e) { this.lastError = `heartbeat: ${e.message}`; }
@@ -193,6 +194,7 @@ class Runner {
     const a = this.activeExec(); if (!a) return;
     const p = n.params || {};
     if (p.threadId !== a.thread_id) return;
+    this.turnSeen = { id: a.id, at: Date.now() }; // any event from the managed thread is evidence the turn is alive
     if (n.method === 'error' && p.error) { // e.g. "Reconnecting... waiting for network" while Codex retries
       this.lastError = `codex (${a.task_id}): ${p.error.message}${p.willRetry ? ' (retrying)' : ''}`.slice(0, 300);
     }
@@ -347,15 +349,28 @@ class Runner {
   }
 
   // ---------- reconciliation after a crash, restart or lost connection ----------
+  // Settles the executions left open by a previous runner or connection. One that cannot be settled yet (e.g. the
+  // board is unreachable while finishing an interrupted turn) stays in reconcilePending and is retried every loop;
+  // before this it stayed "running" with no turn behind it, holding every queued task. Only those executions are
+  // retried: work dispatched later on this connection is never treated as left over.
   async reconcile() {
-    const open = this.db.prepare(`SELECT * FROM executions WHERE state IN ('running','awaiting_approval','completing')`).all();
+    const pend = this.reconcilePending;
+    const open = this.db.prepare(`SELECT * FROM executions WHERE state IN ('running','awaiting_approval','completing')`).all()
+      .filter((e) => !pend || pend.has(e.id));
+    this.reconcilePending = new Set();
     for (const e of open) {
-      if (!e.thread_id || !e.attempt_id) { this.setExec(e.id, { state: 'scheduled', detail: 'recovered: turn was never started' }); continue; }
+      try { await this.reconcileOne(e); }
+      catch (err) { this.reconcilePending.add(e.id); this.lastError = `reconcile ${e.id}: ${err.message}`; log(`reconcile ${e.id} deferred: ${err.message}`); }
+    }
+  }
+  async reconcileOne(e) {
+    {
+      if (!e.thread_id || !e.attempt_id) { this.setExec(e.id, { state: 'scheduled', detail: 'recovered: turn was never started' }); return; }
       let turn = null;
       try { await this.codex.resumeThread(e.thread_id, threadAccess(this.cfg)).catch(() => {}); turn = await this.codex.findExecutionTurn(e.thread_id, e.attempt_id); }
       catch (err) { this.setExec(e.id, { state: 'blocked', detail: `reconcile failed: ${err.message}` });
-        await this.blocker(`reconcile:${e.id}`, e.batch_id, `Could not determine the outcome of ${e.task_id} (${e.id}) after a restart.`, `Inspect the Codex thread, then post the outcome; or fix the cause and run "relay admin retry ${this.role} ${e.id}" to run it again with the same inputs.`); continue; }
-      if (!turn) { this.setExec(e.id, { state: 'scheduled', detail: 'recovered: Codex has no turn for this attempt, safe to dispatch' }); log(`reconcile ${e.id}: no turn found -> rescheduled`); continue; }
+        await this.blocker(`reconcile:${e.id}`, e.batch_id, `Could not determine the outcome of ${e.task_id} (${e.id}) after a restart.`, `Inspect the Codex thread, then post the outcome; or fix the cause and run "relay admin retry ${this.role} ${e.id}" to run it again with the same inputs.`); return; }
+      if (!turn) { this.setExec(e.id, { state: 'scheduled', detail: 'recovered: Codex has no turn for this attempt, safe to dispatch' }); log(`reconcile ${e.id}: no turn found -> rescheduled`); return; }
       if (turn.status === 'inProgress' && this.serverIsFresh) {
         // The app-server that ran this turn died with the previous runner, so it cannot still be running; settle it as interrupted.
         await this.codex.interrupt(e.thread_id, turn.id).catch(() => {});
@@ -364,12 +379,30 @@ class Runner {
       if (turn.status === 'inProgress') {
         await this.codex.resumeThread(e.thread_id, threadAccess(this.cfg)).catch(() => {}); // re-subscribe; do NOT start anything new
         this.setExec(e.id, { turn_id: turn.id, detail: 'reattached to in-progress turn after restart' });
+        this.turnSeen = { id: e.id, at: Date.now() };
         log(`reconcile ${e.id}: turn ${turn.id} still in progress -> reattached`);
-        continue;
+        return;
       }
       log(`reconcile ${e.id}: turn ${turn.id} ended while runner was away (${turn.status})`);
       await this.finishTurn(e, turn);
     }
+  }
+
+  // Liveness of the active turn. The runner reports "working" from its own state; a missed turn/completed event or a
+  // turn that died with its app-server would otherwise keep that claim forever. Every few minutes Codex is asked
+  // whether the turn is still in progress: if it has ended, it is finished exactly as if the event had arrived.
+  // The time of the last confirmation goes into the heartbeat so the dashboard can tell confirmed work from a claim.
+  async checkActiveTurn() {
+    const a = this.activeExec();
+    if (!a || a.state === 'completing' || !this.codex || !a.thread_id || !a.attempt_id) return;
+    if (Date.now() - (this.lastTurnCheck || 0) < (this.cfg.turn_check_seconds || 180) * 1000) return;
+    this.lastTurnCheck = Date.now();
+    const turn = await this.codex.findExecutionTurn(a.thread_id, a.attempt_id).catch(() => undefined);
+    if (turn === undefined) return; // Codex unreachable: unknown, not ended
+    if (turn && turn.status === 'inProgress') { this.turnSeen = { id: a.id, at: Date.now() }; return; }
+    if (!turn) return; // not visible (yet); the claim simply stays unconfirmed
+    log(`liveness ${a.id}: turn ${turn.id} is ${turn.status} but no completion event was handled -> finishing`);
+    await this.finishTurn(this.exec(a.id), turn);
   }
 
   // ---------- completion: a turn ending is NOT task success ----------
@@ -536,7 +569,7 @@ class Runner {
     this.setExec(ex.id, { state: 'running', attempt, attempt_id: attemptId, thread_id: sess.thread_id, turn_id: null, started_at: new Date().toISOString(), git_before: JSON.stringify(git), not_before: null });
     try {
       const r = await this.codex.startTurn({ threadId: sess.thread_id, executionId: attemptId, text });
-      this.setExec(ex.id, { turn_id: r.turn.id });
+      this.setExec(ex.id, { turn_id: r.turn.id }); this.turnSeen = { id: ex.id, at: Date.now() };
       if (!sess.checkpoint_imported) this.db.prepare('UPDATE sessions SET checkpoint_imported=1 WHERE batch_id=?').run(m.batch_id);
       this.kv(`context_seq:${m.batch_id}`, Math.max(0, ...allMsgs.map((x) => x.seq)));
       await this.report(m.batch_id, ev.task.id, 'running', ex.id, `thread ${sess.thread_id} turn ${r.turn.id}`);
@@ -560,7 +593,7 @@ class Runner {
     this.acquireLock(); this.openState();
     const shutdown = () => { this.stopping = true; log('stopping (active Codex turns keep running in the daemon; reconciled on next start)'); this.releaseLock(); process.exit(0); };
     process.on('SIGTERM', shutdown); process.on('SIGINT', shutdown);
-    try { await this.connectCodex(); await this.reconcile(); } catch (e) { this.lastError = `codex: ${e.message}`; log(this.lastError); }
+    try { await this.connectCodex(); this.reconcilePending = null; await this.reconcile(); } catch (e) { this.lastError = `codex: ${e.message}`; log(this.lastError); }
     const wait = this.cfg.poll_wait_seconds || 25;
     let backoff = 1;
     while (!this.stopping) {
@@ -570,7 +603,9 @@ class Runner {
         await this.flushPending();
         await this.heartbeat();
         await this.applyOwnerActions();
-        if (!this.codex) { try { await this.connectCodex(); await this.reconcile(); } catch (e) { this.lastError = `codex: ${e.message}`; } }
+        if (!this.codex) { try { await this.connectCodex(); this.reconcilePending = null; await this.reconcile(); } catch (e) { this.lastError = `codex: ${e.message}`; } }
+        else if (this.reconcilePending && this.reconcilePending.size) await this.reconcile();
+        await this.checkActiveTurn();
         await this.schedule();
         backoff = 1;
       } catch (e) {

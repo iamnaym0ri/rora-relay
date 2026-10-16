@@ -30,7 +30,11 @@
     const tasks = snapshot.tasks.filter(t => t.role === role && (!batch || t.batch_id === batch.batch_id));
     const waiting = tasks.filter(t => ['awaiting_dependency', 'awaiting_approval', 'blocked'].includes(t.state));
     const active = state.active;
-    const work = active ? (freshness === 'fresh' ? '' : 'Last reported: ') + (TASK_LABELS[active.state] || active.state || 'State unavailable')
+    // Runners that check turn liveness report confirmed_at; "Working" without a recent confirmation is only a claim.
+    const confirmed = active && Object.hasOwn(active, 'confirmed_at') ? Date.parse(active.confirmed_at || active.started_at) : NaN;
+    const unconfirmed = active && active.state === 'running' && Number.isFinite(confirmed) && clock - confirmed > 600000
+      ? ` · not confirmed for ${Math.round((clock - confirmed) / 60000)} min` : '';
+    const work = active ? (freshness === 'fresh' ? '' : 'Last reported: ') + (TASK_LABELS[active.state] || active.state || 'State unavailable') + unconfirmed
       : !runner ? 'Not registered' : !Object.hasOwn(state, 'active') ? 'Work state unavailable'
       : freshness !== 'fresh' ? 'Last reported idle' : 'Idle';
     const requested = Boolean(snapshot.controls.global_pause || snapshot.controls.agents[role]);
@@ -38,7 +42,7 @@
       : state.effective_pause === true ? 'Paused · idle'
       : requested ? 'Pause requested · awaiting runner'
       : state.effective_pause === false ? 'Pause off' : 'Pause effectiveness unknown';
-    return { runner, state, freshness, work, active, waiting, requested, pause };
+    return { runner, state, freshness, work, active, waiting, requested, pause, unconfirmed: Boolean(unconfirmed) };
   }
   function filterMessages(messages, batch, filters) {
     return messages.filter(m => (!batch || (m.batch_id === batch.batch_id && m.manifest_rev === batch.revision))

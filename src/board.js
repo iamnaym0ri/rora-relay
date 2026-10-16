@@ -58,10 +58,14 @@ function openDb(file) {
       id INTEGER PRIMARY KEY, role TEXT NOT NULL, request_key TEXT NOT NULL UNIQUE, request_id TEXT NOT NULL,
       execution_id TEXT NOT NULL, batch_id TEXT, task_id TEXT, method TEXT NOT NULL, summary TEXT NOT NULL,
       created_at TEXT NOT NULL, decision TEXT, decided_at TEXT, delivered_at TEXT, closed_at TEXT, closed_reason TEXT);
+    CREATE TABLE IF NOT EXISTS exec_tasks (role TEXT NOT NULL, execution_id TEXT NOT NULL, batch_id TEXT NOT NULL, task_id TEXT NOT NULL,
+      PRIMARY KEY (role, execution_id));
     CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT);
     CREATE TABLE IF NOT EXISTS notifications (key TEXT PRIMARY KEY, kind TEXT NOT NULL, alarm INTEGER NOT NULL, batch_id TEXT, title TEXT NOT NULL,
       short TEXT NOT NULL, full TEXT NOT NULL, ref TEXT, blocker_id INTEGER, created_at TEXT NOT NULL, sent_at TEXT, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT);
   `);
+  // Additive column for automatic resolution (older board files gain it on first open; NULL for manual resolution).
+  if (!db.prepare('PRAGMA table_info(blockers)').all().some((c) => c.name === 'resolved_reason')) db.exec('ALTER TABLE blockers ADD COLUMN resolved_reason TEXT');
   return db;
 }
 
@@ -118,9 +122,11 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
 
   function raiseBlocker({ key, batch_id, role, text, required_action }) {
     if (looksSecret(text) || looksSecret(required_action)) throw httpErr(400, 'blocker text looks like it contains a credential');
-    const ex = db.prepare('SELECT id, resolved_at FROM blockers WHERE key=?').get(key);
+    const ex = db.prepare('SELECT * FROM blockers WHERE key=?').get(key);
     if (ex && !ex.resolved_at) return { id: ex.id, duplicate: true };
-    if (ex) db.prepare('UPDATE blockers SET resolved_at=NULL, created_at=?, text=?, required_action=?, notified_at=NULL WHERE id=?').run(now(), text, required_action, ex.id);
+    // A late re-delivery (runner outbox after an outage) of a blocker the state has already made irrelevant stays cleared.
+    if (ex && ex.resolved_reason && blockerIrrelevant(ex)) return { id: ex.id, duplicate: true, auto_resolved: ex.resolved_reason };
+    if (ex) db.prepare('UPDATE blockers SET resolved_at=NULL, resolved_reason=NULL, created_at=?, text=?, required_action=?, notified_at=NULL WHERE id=?').run(now(), text, required_action, ex.id);
     else db.prepare('INSERT INTO blockers(key,batch_id,role,text,required_action,created_at) VALUES (?,?,?,?,?,?)').run(key, batch_id ?? null, role, text, required_action, now());
     const row = db.prepare('SELECT id, created_at FROM blockers WHERE key=?').get(key);
     const task = taskRef(batch_id, text);
@@ -130,6 +136,84 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
       short: `${batch_id || 'relay'}: action needed, blocker #${row.id} (${role}${task ? `, task ${task}` : ''}, ${sub})`,
       full: `${role} blocked${task ? ` in ${task}` : ''}: ${text}\nAction: ${required_action}` });
     return { id: row.id, duplicate: false };
+  }
+
+  // ---- automatic blocker resolution ----
+  // A blocker asks the owner to act on a specific situation. Once the development state shows that situation is over,
+  // the blocker is resolved automatically (resolved_reason says why, the audit log records it, and the notifier stops
+  // ringing because the event is no longer open). Only facts the board holds are used; anything uncertain stays open.
+  //   - its batch is no longer active (complete, stopped or superseded);
+  //   - execution failures (failed/nohandoff/notask/reconcile): the same task has since moved on for that role
+  //     (a later execution is running or completed it, or the owner retry re-ran this one);
+  //   - turn budget notices (timeout/stalled) and approval waits: that role's runner, recently in contact, no longer
+  //     reports that execution as active (or no longer awaiting approval);
+  //   - "agent reported blocked" messages: the same agent has since published a handoff for that task;
+  //   - configuration blockers (worktree/brief/session-busy): that role has since dispatched work in the batch;
+  //     budget blockers (turns/cycles): a newer manifest revision was registered.
+  const RUNNER_FRESH_MS = 3 * 60e3;
+  const latestManifestRow = (batch) => db.prepare('SELECT revision, status, registered_at FROM manifests WHERE batch_id=? ORDER BY revision DESC LIMIT 1').get(batch);
+  // Which task an execution belonged to (task_status keeps only the latest execution per task). Blockers raised before
+  // this mapping existed fall back to the agent's own messages, then to the task id the runner puts first in the text.
+  function execTask(role, execId, b) {
+    const t = db.prepare('SELECT batch_id, task_id FROM exec_tasks WHERE role=? AND execution_id=?').get(role, execId)
+      || db.prepare('SELECT batch_id, task_id FROM task_status WHERE role=? AND execution_id=?').get(role, execId)
+      || db.prepare("SELECT batch_id, task_id FROM messages WHERE sender=? AND json_extract(json,'$.execution_id')=? AND task_id IS NOT NULL ORDER BY seq LIMIT 1").get(role, execId);
+    if (t) return t;
+    const task = b && b.batch_id ? taskRef(b.batch_id, String(b.text).replace(/^Could not determine the outcome of /, '')) : null;
+    return task ? { batch_id: b.batch_id, task_id: task } : null;
+  }
+  function runnerActive(role) {
+    const r = db.prepare('SELECT last_contact, state FROM runners WHERE role=?').get(role);
+    if (!r || Date.now() - Date.parse(r.last_contact) > RUNNER_FRESH_MS) return { fresh: false };
+    const st = parseJson(r.state || '{}', {});
+    if (!Object.hasOwn(st, 'active')) return { fresh: false }; // a runner that does not report its work cannot clear anything
+    return { fresh: true, active: st.active || null };
+  }
+  function blockerIrrelevant(b) {
+    if (b.batch_id) { const lm = latestManifestRow(b.batch_id); if (lm && lm.status !== 'active') return `batch ${b.batch_id} is ${lm.status}`; }
+    if (b.key.startsWith('msg:')) {
+      const m = db.prepare('SELECT seq, sender, batch_id, task_id FROM messages WHERE id=?').get(b.key.slice(4));
+      if (!m) return null;
+      const later = db.prepare(`SELECT type, seq FROM messages WHERE sender=? AND batch_id=? AND seq>? AND type NOT IN ('blocked','informational')
+        AND ((? IS NULL) OR task_id=?) ORDER BY seq LIMIT 1`).get(m.sender, m.batch_id, m.seq, m.task_id, m.task_id);
+      return later ? `${m.sender} published ${later.type} #${later.seq}${m.task_id ? ` for ${m.task_id}` : ''} after reporting blocked` : null;
+    }
+    if (!b.key.startsWith(`${b.role}:`)) return null;
+    const [kind, ref] = b.key.slice(b.role.length + 1).split(':');
+    if (['failed', 'nohandoff', 'notask', 'reconcile'].includes(kind)) {
+      const t = execTask(b.role, ref, b); if (!t) return null;
+      const row = db.prepare('SELECT state, execution_id, updated_at FROM task_status WHERE batch_id=? AND task_id=? AND role=?').get(t.batch_id, t.task_id, b.role);
+      if (!row || !(row.updated_at > b.created_at)) return null; // only a change after the blocker counts as moving on
+      if (row.execution_id === ref && ['running', 'completed', 'scheduled'].includes(row.state)) return `${t.task_id} execution ${ref} is now ${row.state}`;
+      if (row.execution_id && row.execution_id !== ref && ['running', 'completing', 'completed'].includes(row.state)) return `${t.task_id} moved on: execution ${row.execution_id} is ${row.state}`;
+      return null;
+    }
+    if (['timeout', 'stalled', 'approval', 'unrelayable'].includes(kind)) {
+      const ra = runnerActive(b.role); if (!ra.fresh) return null;
+      if (!ra.active || ra.active.execution_id !== ref) return `${b.role} no longer runs execution ${ref}`;
+      if ((kind === 'approval' || kind === 'unrelayable') && ra.active.state !== 'awaiting_approval') return `${b.role} is no longer waiting for approval in ${ref}`;
+      return null;
+    }
+    if (['worktree', 'brief', 'session-busy'].includes(kind) && b.batch_id) {
+      const r = db.prepare("SELECT task_id FROM task_status WHERE batch_id=? AND role=? AND state IN ('running','completed') AND updated_at > ? LIMIT 1").get(b.batch_id, b.role, b.created_at);
+      return r ? `${b.role} has dispatched work in ${b.batch_id} since (${r.task_id})` : null;
+    }
+    if (['turns', 'cycles'].includes(kind) && b.batch_id) {
+      const lm = latestManifestRow(b.batch_id);
+      return lm && lm.registered_at > b.created_at ? `manifest revision ${lm.revision} registered since` : null;
+    }
+    return null;
+  }
+  function sweepBlockers() {
+    let n = 0;
+    for (const b of db.prepare('SELECT * FROM blockers WHERE resolved_at IS NULL').all()) {
+      let why = null; try { why = blockerIrrelevant(b); } catch (e) { console.error('[board] blocker rule failed', b.id, e && e.message); }
+      if (!why) continue;
+      db.prepare('UPDATE blockers SET resolved_at=?, resolved_reason=? WHERE id=? AND resolved_at IS NULL').run(now(), `auto: ${why}`.slice(0, 300), b.id);
+      audit('board', 'auto-resolve-blocker', { id: b.id, key: b.key, reason: why }); n++;
+    }
+    if (n) for (const w of waiters) w();
+    return n;
   }
 
   // Owner attention events. Every event is recorded once per key (before anything is sent, so restarts and repeated
@@ -252,6 +336,7 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
       if (m.type === 'blocked') raiseBlocker({ key: `msg:${m.id}`, batch_id: m.batch_id, role: sender, text: (m.body || 'blocked').slice(0, 500), required_action: m.requested_action || 'see message' });
       checkCompletion(m.batch_id);
       if (m.type === 'source-ready') notifyOwnerGates(m.batch_id);
+      sweepBlockers();
       return { seq: Number(r.lastInsertRowid), id: m.id, duplicate: false };
     } catch (e) { try { db.exec('ROLLBACK'); } catch {} throw e; }
   }
@@ -335,6 +420,7 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
         if (!isAgent) throw httpErr(403, 'runner heartbeat requires an agent identity');
         const st = JSON.stringify(clip(body.state || {}, 500));
         db.prepare('INSERT INTO runners(role,last_contact,state) VALUES (?,?,?) ON CONFLICT(role) DO UPDATE SET last_contact=excluded.last_contact, state=excluded.state').run(role, now(), st);
+        sweepBlockers();
         return send(200, controlsFor(role));
       }
       if (req.method === 'GET' && p === '/v1/messages') {
@@ -364,6 +450,8 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
         db.prepare(`INSERT INTO task_status(batch_id,task_id,role,state,execution_id,detail,updated_at) VALUES (?,?,?,?,?,?,?)
           ON CONFLICT(batch_id,task_id,role) DO UPDATE SET state=excluded.state, execution_id=excluded.execution_id, detail=excluded.detail, updated_at=excluded.updated_at`)
           .run(body.batch_id, body.task_id, role, body.state, body.execution_id ?? null, detail, now());
+        if (body.execution_id) db.prepare('INSERT OR IGNORE INTO exec_tasks(role,execution_id,batch_id,task_id) VALUES (?,?,?,?)').run(role, String(body.execution_id).slice(0, 120), body.batch_id, body.task_id);
+        sweepBlockers();
         return send(200, { ok: true, note: 'status is informational; it does not complete or schedule work' });
       }
       if (req.method === 'POST' && p === '/v1/blockers') {
@@ -462,7 +550,7 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
       }
       const resM = /^\/v1\/admin\/blockers\/(\d+)\/resolve$/.exec(p);
       if (req.method === 'POST' && resM) {
-        admin(); db.prepare('UPDATE blockers SET resolved_at=? WHERE id=?').run(now(), Number(resM[1]));
+        admin(); db.prepare("UPDATE blockers SET resolved_at=?, resolved_reason='owner' WHERE id=? AND resolved_at IS NULL").run(now(), Number(resM[1]));
         audit('admin', 'resolve-blocker', resM[1]); for (const w of waiters) w();
         return send(200, { ok: true });
       }
@@ -519,6 +607,7 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
       manifests: db.prepare("SELECT batch_id, revision, status, registered_at, completed_at, stopped_at, json_extract(json,'$.brief.title') brief_title FROM manifests ORDER BY registered_at DESC LIMIT 20").all(),
       tasks: db.prepare('SELECT * FROM task_status ORDER BY updated_at DESC LIMIT 100').all(),
       blockers: db.prepare('SELECT id,key,batch_id,role,text,required_action,created_at,notified_at FROM blockers WHERE resolved_at IS NULL ORDER BY id DESC').all(),
+      cleared_blockers: db.prepare("SELECT id,batch_id,role,text,created_at,resolved_at,resolved_reason FROM blockers WHERE resolved_reason LIKE 'auto:%' AND resolved_at > ? ORDER BY resolved_at DESC LIMIT 20").all(new Date(Date.now() - 24 * 3600e3).toISOString()),
       approvals: db.prepare('SELECT id, role, execution_id, batch_id, task_id, method, summary, created_at, decision FROM approvals WHERE closed_at IS NULL AND (decision IS NULL OR delivered_at IS NULL) ORDER BY id DESC').all().map((a) => Object.assign(a, { summary: parseJson(a.summary, { note: 'unreadable summary' }) })),
       interrupts: Object.fromEntries(ROLES.map((r) => [r, getControl(`interrupt:${r}`, null)])),
       retries: Object.fromEntries(ROLES.map((r) => [r, getControl(`retry:${r}`, null)])),
@@ -528,7 +617,7 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
     };
   }
 
-  return { handle, postMessage, statusSnapshot, retryNotifications };
+  return { handle, postMessage, statusSnapshot, retryNotifications, sweepBlockers };
 }
 
 // Truncate each string field BEFORE serializing, so stored JSON is always valid.
@@ -573,6 +662,9 @@ if (require.main === module) {
     const board = createBoard({ db, webhook: process.env.RELAY_OWNER_WEBHOOK || null,
       notify: { detail: process.env.RELAY_NOTIFY_DETAIL === 'full' ? 'full' : 'minimal', dashboardUrl: process.env.RELAY_DASHBOARD_URL || null } });
     setInterval(() => board.retryNotifications().catch(() => {}), 5 * 60e3).unref();
+    // Time-based conditions (a runner stops reporting an execution) are re-checked even when nothing is posted.
+    const sweep = () => { try { board.sweepBlockers(); } catch (e) { console.error('[board] blocker sweep failed', e && e.message); } };
+    sweep(); setInterval(sweep, 60e3).unref();
     const srv = http.createServer((q, s) => board.handle(q, s));
     srv.requestTimeout = 70_000; srv.headersTimeout = 10_000;
     srv.listen(port, bind, () => console.log(`[board] listening on http://${bind}:${port} db=${arg('db', './data/board.sqlite')}`));
