@@ -1,0 +1,1146 @@
+{
+ "batch_id": "MAIN-B4",
+ "revision": 1,
+ "approved_by": "owner (registered by the owner from the preparation package)",
+ "objectives": [
+  "Implement all 15 sections of Rora Main Refinement Batch 4 (docs/batch4/requirements.md) plus the performance and release/preservation rules, each agent within its role",
+  "Independent review of the complete client candidate, the backend changes and the native changes; bounded correction loops",
+  "One exact combined R assembled by the server, deployed or confirmed by the owner, verified, built and installed in place on both phones, with independent receipts and a final 15-section report"
+ ],
+ "acceptance_checks": [
+  "Every ledger ID (docs/batch4/ledger.md) is implemented with evidence, or reported not done / unverified / blocked with the reason",
+  "Reviews bind to exact commits: client-review on the final candidate, server-review and server-complete on the final server-source, ios-review and ios-complete on the final ios-source",
+  "Both phones run the same combined R installed in place, with fresh preservation evidence and independent receipts bound to R",
+  "No agent pushed main or deployed; production changes followed the owner-approved release proposal and Backend live confirmation; deploy-verified receipt exists for R"
+ ],
+ "exclusions": [
+  "Pushing main or any branch production deploys from; triggering any production deploy, environment change or production migration",
+  "Uninstalling the app, clearing app data, forced logout or account switch on a phone; installing during active owner use",
+  "Creating real messages, comments, shares, likes, moderation reports or notifications to test",
+  "Editing another role's files (shared client = android; iOS native = imac; backend = server); work outside the Batch 4 scope goes into your handoff as unresolved",
+  "Restarting shared Codex daemons/app-servers or touching other checkouts and interactive sessions",
+  "Replaying 0947aa67 or 20dcb1ce; disturbing Photo312/event1917, Video323/event1928 or closed recovery evidence"
+ ],
+ "roles": {
+  "server": {
+   "worktree": "rora",
+   "machine": "rora-Server (Ubuntu WSL2)",
+   "may_post": [
+    "source-ready",
+    "review-pass",
+    "changes-required",
+    "blocked",
+    "informational"
+   ],
+   "capabilities": [
+    "server-dev",
+    "review",
+    "assemble",
+    "verify"
+   ],
+   "responsibility": "backend contracts and corrections (identity/access, media, discovery/sorting, uploads, reporting), independent review of iOS-native changes, combined assembly with the release proposal, deployment verification and final reconciliation",
+   "brief_sha256": "791b92c1ad70eb794c387bfaf6e551fccbe4967eece0244f5a92658213e9dfe6"
+  },
+  "android": {
+   "worktree": "rora",
+   "machine": "JOSH-LAPTOP (Windows)",
+   "may_post": [
+    "source-ready",
+    "changes-required",
+    "installed",
+    "blocked",
+    "informational"
+   ],
+   "capabilities": [
+    "client-dev",
+    "android-release"
+   ],
+   "responsibility": "shared React/CSS client for both phones, the requirement ledger, and Android delivery",
+   "brief_sha256": "5bc9b08f32f8f06f7728866879e602d6630a0a94dec0a934ef8a19a6c38768cc"
+  },
+  "imac": {
+   "worktree": "rora",
+   "machine": "Mortons-iMac (Xcode)",
+   "may_post": [
+    "source-ready",
+    "review-pass",
+    "changes-required",
+    "installed",
+    "blocked",
+    "informational"
+   ],
+   "capabilities": [
+    "ios-dev",
+    "review",
+    "ios-release"
+   ],
+   "responsibility": "iPhone reproduction, iOS-native adaptations, independent review of client candidates and backend publications, and iPhone delivery",
+   "brief_sha256": "bc3cceeb0053d358aa5d6b0e84756575dae3c9749cef2705d33e7b9f3fde109b"
+  }
+ },
+ "sources": {
+  "server-source": "server",
+  "server-progress": "server",
+  "combined-source": "server",
+  "client-progress": "android",
+  "client-candidate": "android",
+  "ios-source": "imac",
+  "ios-progress": "imac"
+ },
+ "devices": {
+  "android-phone": {
+   "machine": "JOSH-LAPTOP",
+   "owner": "android",
+   "preserve": "account30 session, all legitimate drafts and pending work; upgrade in place; fresh inspection at install time"
+  },
+  "iphone": {
+   "machine": "Mortons-iMac",
+   "owner": "imac",
+   "preserve": "account28 session, all legitimate drafts and pending work; upgrade in place; fresh inspection at install time"
+  }
+ },
+ "production": {
+  "allowed": false,
+  "note": "Production deployment is the owner's: the server publishes a release proposal with the combined R; the owner deploys (or confirms nothing server-side changed) and confirms Backend live; the server then verifies the deployment read-only. No agent pushes main."
+ },
+ "budgets": {
+  "max_turns_per_role": 45,
+  "turn_timeout_minutes": 180,
+  "max_attempts": 2,
+  "max_cycles": 4,
+  "retry_backoff_seconds": [
+   120,
+   600
+  ]
+ },
+ "brief": {
+  "title": "Rora Main Refinement Batch 4",
+  "sha256": "f998781edfadd112db30e6d2f0b2508cac8c7d223f514076f8ba8decf26f4888",
+  "text": "# MAIN-B4 — Rora Main Refinement Batch 4 (batch brief)\n\nRORA_RELAY_CONTEXT_COMMIT: 3ec3a784751ceb72739cfed574edf12a6d53dfbd\nRelay repository: github.com/iamnaym0ri/rora-relay. Read-only context checkout on your machine (path in your role brief): docs/batch4/README.md is the index.\nBaseline: accepted combined R12 8de78a8b100e91055ed02401c9864bdb53af21c2 (docs/batch4/baseline.md). Rora repository: github.com/iamnaym0ri/rora.\nYour standing rules are your role brief (this thread's developer instructions). Phone terms come only from the owner's \"phones-available\" request.\nBelow are the source requirements (Appendix A, verbatim) and the owner's original walkthrough (Appendix C, verbatim). Their pre-relay coordination wording (\"begin execution\", pasted injections, coordinator relays) is carried out through the relay workflow instead: publish handoffs with rora_relay.post_message and end your turn.\n\n\n# Batch 4 requirements (Appendix A, verbatim)\n\nEmbedded in the owner's preparation package `rora/docs/parking.md` (sha256 `986286079b4e670fb546c5a2d15920e01730b0f418a1ece9099525d2baa2cf0d`). Original attachment: \"Pasted markdown (2)(20261016-034355).md\", recorded sha256 `2f87d111ec0f8acb045f64690f5d43fb7646e6b8f730690893f82b06cc377ba4`. The embedded copy below is the text as provided (sha256 of the body `8a913d318c6b26580bf4f1052c1b3bd78f9ddf00e96f7202c430a32b9d422eba`). Its original \"begin\" and \"publish injections\" mechanics are carried out through the relay workflow (`workflow.md`).\n\n---\n\nRORA MAIN — REFINEMENT BATCH 4\nShared execution brief: Android, iMac and server\nOBJECTIVE\nImplement the owner’s latest walkthrough corrections across Rora Main, resolve connected defects, review the complete result and install the same combined version on both phones.\nMost reported layout failures were observed on iPhone. Product changes apply to both platforms. Android’s currently correct behavior is regression evidence, not a reason to assume identical browser behavior.\nBASELINE AND OWNERSHIP\nStart from accepted combined R12:\nR: 8de78a8b100e91055ed02401c9864bdb53af21c2\nC: 5d8e78da4ccc2918678b1d188a42be6913d9bd04\nFrontend: 21ff1fa264ff690d8ca5dbef0718e01e0a9a778f\nBackend: 42a5b36b0708e8428afd36fa468943a7db7401fe\nRead current operative controls and delivery receipts before work. Preserve subsequent authorized changes if any exist; do not overwrite a newer backend with the client branch’s inherited backend.\n- Android: shared client implementation, requirement ledger and Android delivery.\n- iMac: reproduce actual iPhone defects, own native-only adaptations, independently review shared changes and deliver iPhone.\n- Server: resource identity/access, media delivery, discovery/sorting/upload/reporting contracts, backend corrections and combined assembly.\nPublish concise direct injections whenever another agent needs a contract, finding or source. Consume each other’s exact publications without routine coordinator relays. Keep shared-file ownership explicit. Review completed areas while other independent work continues, then clear one coherent final candidate.\n1. IPHONE COMMENTS: KEYBOARD GEOMETRY, BACKGROUND ISOLATION AND ROOT SCROLL\nOwner reproduction on installed R12:\nA. Open any Joined Verse comments/discussion sheet in half or full mode → Edit. On iPhone, the panel shifts upward, exposes an unnatural gap above the keyboard and permits interaction with underlying content. Cancel removes the problem.\nB. Reply normally → swipe downward near the lower-left composer area above the keyboard. The underlying application can scroll globally, moving the Main title/navigation out of view. Aesthetic is especially susceptible. Android did not reproduce either issue.\nRequired behavior:\n- While comments are open, underlying content cannot receive taps, focus, accessibility navigation or scrolling.\n- The application’s outer page must never scroll like a document. Legitimate content scrolling belongs to designated internal containers.\n- The sheet bottom must meet the keyboard boundary without exposing background through a gap.\n- Preserve half/full detents, selection, text editing, internal scrolling and normal keyboard dismissal.\n- Closing the sheet must restore prior isolation, scroll and focus ownership without leaving the app locked.\nInvestigate actual iOS visual/layout viewport movement, offsetTop, keyboard resizing, body/root overflow, scroll chaining/rubber-banding, portal/scrim coverage and focus-driven document scrolling. Inspect native WebView inset/scroll behavior if necessary.\nFix the root cause and add robust root-scroll containment. Do not merely cover the gap cosmetically, continuously force scrollTop, disable all touch movement or break native text selection.\nUse bounded actual iPhone touch/keyboard evidence where available. Programmatic focus or desktop geometry alone does not close this finding. If one owner gesture is essential to reproduce it, request that specific gesture once.\n2. UNIFY COMMENT EDITING WITH THE EXISTING COMPOSER\nApply wherever comment editing is supported: Joined Feed, native recipe adapters and the new expanded Profile comments surface.\nReplace the separate inline edit field and large Save/Cancel controls:\n- Edit loads the existing comment text into the normal bottom composer.\n- Reuse the reply-context area, displaying “Editing your comment.”\n- Replace “Cancel reply” with “Cancel edit” while editing.\n- The ordinary submit/keyboard-send action updates the same canonical comment through its existing edit endpoint; it must not create a new comment.\n- Confirmed updates display the edited tag and retain it after refresh.\n- Keep ownership/capability checks, IME handling, duplicate prevention and truthful pending/failure behavior.\n- Switching composer modes must not silently overwrite an unrelated ordinary comment draft.\nOn explicit comments-sheet dismissal:\n- Exit reply/edit mode and clear that sheet’s unsent reply/edit working buffer and target.\n- Reopening starts in ordinary comment mode with reply groups collapsed.\n- Cancel edit restores the original displayed comment.\n- Preserve unrelated ordinary drafts and durable evidence for already-dispatched or uncertain operations. Closing a sheet is not server cancellation or permission to forget an unresolved mutation.\n- Keyboard dismissal, half/full resizing and a child overlay opening are not comments-sheet dismissal.\n3. COMMENT PRESENTATION\n   - Change “View N loaded replies” to “View N replies,” with correct singular wording; keep “Hide replies.”\n   - Replies are collapsed by default across all comment surfaces.\n   - Where only a subset is loaded, retain honest continuation behavior. Do not invent a total or silently imply that a capped subset is complete. Use an authoritative total where available, or pair the displayed count with a separate continuation control.\n   - Center unavailable-work/error states horizontally and vertically in the available comments body.\n   - Put a real “Try again” button below the error message. It retries the relevant safe read without replaying a mutation or bypassing a definitive access denial.\n   - Continue investigating the initial misplaced caret; it was explicitly unverified in R12, not closed.\n4. READER WORKS: WRONG/MISSING CONTENT AND CROSS-ACCOUNT DIFFERENCES\nReported fixtures:\n- iPhone: My Library Reader content/comments work, but other Reader avatars are missing.\n- One Quiet Machine Reader Verse with three works reports “work not found”; distinguish it from the similarly named Verse with four works.\n- Android/account30: after joining My Library, works/comments/likes cannot be accessed, although iPhone/account28 can access that Verse.\nTreat these as resource-identity/access investigations before assuming a platform binary defect.\nTrace exact account, membership, Verse ID, recipe, work ID, Feed packet, preview, discussion and like routes. Compare current authorized server responses and client request construction. Check:\n- Duplicate display names and incorrect name-based matching.\n- Packet post IDs versus native work IDs.\n- Stale membership/capability caches after joining.\n- Resource ownership, publication/lifecycle state and join completion.\n- Incorrect route parameters or generic/native adapter selection.\n- Errors incorrectly mapped to “work not found.”\nUse exact IDs in evidence. Preserve legitimate access restrictions; fix erroneous denial/mapping without making resources public. Do not manufacture memberships or mutate the owner’s works to obtain coverage.\n5. COMPLETE THE REMAINING AVATAR PATHS\nInvestigate and correct:\n- Reader comment authors beyond the owner’s My Library fixtures.\n- Friend avatars in the internal Share picker on both phones.\n- Author avatar in Verse preview → book/info view.\nUse the appropriate identity for each surface: Verse persona for native Verse authors; the actual friend’s permitted profile identity for the Main friend picker. Do not substitute one identity model for another.\nTrace stored descriptors, current projection, canonical resolution, protected fetch and actual image decode. Reuse the R12 media-resolution correction where applicable. Do not patch only named fixtures or blindly rewrite hostnames.\nShare-picker avatars must be circular, consistently sized and cropped cleanly. Verify decoded image bytes for permitted viewers, plus unavailable/denied behavior in isolated fixtures.\n6. SHARE AND SEARCH UI FINISHES\nShare, especially iPhone:\n- Close the thin sliver above the downward grip where scrolled content remains visible.\n- The entire header, safe-area/edge coverage and clipping must remain opaque throughout scrolling and sheet transitions.\n- Preserve Android’s correct appearance, recipient search, ranking, four-row container and send protections.\nSearch history:\n- Make the revealed remove control a small true circle, not an oval.\n- Center the X precisely.\n- Maintain a comfortable touch target independently of visual size.\n- Prevent flex stretching and verify both phone renderers without changing the established reveal gesture unnecessarily.\n7. MESSAGES: SWIPE DIRECTION AND PAGE HISTORY\nRequired order:\n- Swipe left from Main DMs → Look Into.\n- Swipe right from Look Into → Main DMs.\n- Swipe right again from Main DMs → the previous actual Main page, such as Feed or Verses.\nUse real page history:\n- Closing Settings, a profile, a Verse preview or another overlay must not become the previous-page destination.\n- Overlays retain their own dismissal/Back behavior.\n- If no previous page exists, use the existing safe Main navigation fallback; do not create a back loop.\nAvoid conflicts with horizontal media controls, message-row gestures, text selection and iOS edge navigation. A single gesture must not both switch tabs and navigate back. Preserve each tab’s conversation, draft and reading position.\n8. MESSAGE ATTACHMENTS: PREVIEWS, MULTISELECT AND 50 MB\nApply to Main DMs and every Look Into composer that supports attachments.\n- Selected images show compact actual thumbnails before sending.\n- Selected videos show a compact preview with a play affordance and usable local preview.\n- Actual documents remain file cards showing the original user-facing filename, not an internal storage UUID.\n- Support selecting multiple images/videos in one picker operation, subject to existing attachment-count rules.\n- Set the requested maximum to 50 MB per file. Document the exact byte threshold consistently across client, API and upload/storage layers.\n- Retain the existing count limit unless a concrete incompatibility requires an owner decision. Enforce a consistent aggregate request limit and prefer per-file uploads where appropriate.\n- Preserve MIME/type validation, access controls, processing limits, durable drafts and uncertain-send recovery.\n- Reject oversized files before expensive work where possible, with clear feedback.\nServer must trace every actual size limit: picker, client validators, native bridge, API/body/proxy, upload signing, storage and media processing. Raising only the UI limit is incomplete.\nUse local files/object URLs or the existing native URI mechanism safely. Release preview resources when removed/unmounted, avoid loading many full-resolution assets into memory, and keep existing selected attachments intact if the picker is cancelled.\nDo not send files to real recipients for automated verification. Use isolated contract tests and local preview observations.\n9. LOOK INTO: TOGGLE AND WORK PREVIEW\n   - Tapping a Verse Look Into row opens its dropdown; tapping it again closes it and leaves it closed.\n   - Investigate event bubbling, competing handlers, stale state and default-selection effects causing immediate reopening.\n   - Preserve nested child activation and accessibility state.\nFor work-based discussion destinations, including Showcase:\n- Show a compact actual work preview above the discussion with the existing basic information.\n- Example: the Caser Showcase Verse’s Makimaa work should display its image, not only generic text.\n- Use canonical work identity and authorized media; support appropriate non-image or unavailable-media treatment without fabricating a preview.\n- Keep the discussion usable and avoid unnecessarily large headers.\n10. JOINED AND OWNED VERSE ORDERING\nJoined:\n1. The default Verse first.\n2. Remaining favourited Verses.\n3. All remaining Verses alphabetically.\nOwned:\n1. Favourited Verses.\n2. Remaining Verses alphabetically.\nWithin favourites, use the time they were favourited, earliest first. Use stable alphabetical/ID tie-breaks when timestamps tie or legacy timestamps are unavailable. A default-and-favourite Verse appears once.\nUse case-insensitive locale-aware name ordering with a deterministic identity tie-break. Sorting must apply to the full collection and pagination, not independently within each fetched page. Preserve filters, selection and reading position.\n11. VERSE LIBRARY: COMPLETE DISCOVERY AND CORRECT SECTIONS\nThe owner’s intended discovery policy is that the library lists every existing Verse, regardless of public/invite-only access or recipe generation. Invite-only content access must remain restricted; discoverability does not grant membership or content access.\n- Recipe rows must include eligible catalog entries for that recipe regardless of join mode; Reader must not silently mean public Reader only.\n- Include dedicated Public and Invite-only sections.\n- Include a “First generation verses” section for legitimate pre-recipe Verses. Use actual legacy metadata/mapping, not a missing-field guess.\n- Audit pagination, filters, joins, membership exclusions, recipe naming and missing metadata for omitted catalog entries.\n- Search/filter across the intended catalog rather than only the loaded subset.\n- Use distinct IDs and sufficient identifying information for duplicate names.\nPublish the discrepancy inventory and resolved discovery rules. “Every Verse” is a catalog requirement: it does not restore deleted records, expose restricted content/member lists, or bypass moderation/legal restrictions. If existing hidden/unlisted promises conflict with exposing even catalog metadata, identify that concrete policy conflict for the owner rather than silently changing it.\n12. CREATE VERSE: STATIC SHELL AND KEYBOARD REVEAL\n    - Keep the outer Main/Create shell static; keyboard opening must not move the whole app like a webpage.\n    - Scroll only the intended inner form region.\n    - Reveal the active input above the keyboard automatically with minimal movement, preserving caret/selection and later user scroll.\n    - Slightly reduce the phone text size for “Describe your verse,” maintaining readability.\n    - Verify first focus, lower fields, multiline inputs, keyboard close/reopen and navigation cleanup on both platforms.\n    - Reuse the corrected viewport/scroll principles from comments where appropriate without forcing unrelated containers into one layout.\n13. OVERVIEW: VERSE BANNER MEDIA\nSubaccount carousel background precedence:\n1. Configured Verse banner GIF.\n2. Verse hero.\n3. Black background.\nTrace configuration → authorized API/membership projection → cache → renderer/media delivery. Preserve animation when a GIF is configured; do not accidentally select a static thumbnail or another Verse’s media. Clear stale account/Verse bindings correctly.\nRespect reduced motion and media authorization. Record genuine missing/unavailable media separately from absent configuration.\n14. PROFILE: COMPACT COMMENTS AND EXPANDED SHEET\nFor Verse-post comments expanded inline:\n- Show at most three normal comment rows; additional comments scroll internally.\n- Fit fewer rows cleanly.\n- Reduce row height modestly without clipping text or shrinking usable controls.\n- Add a centered title: “{verseName} comments,” with native Verse title typography.\n- Add an accessible expand icon at the right.\nExpand opens the same full comments experience used by Joined Feed, expanded to full view, with the correct resource, native permissions, replies, editing and sending behavior. Do not create a separate comment store or inconsistent mutation contract.\nReplies begin collapsed. Preserve the underlying Profile position and correct focus on close. Carry the unified edit composer and background-isolation rules into this entry path.\n15. REPORT POST: TRACE AND REPAIR\nInvestigate why Report Post does not work:\n- Entry control and event handling.\n- Dialog/options/validation.\n- Canonical target identity across Main and Verse recipes.\n- Authentication, endpoint, payload and backend persistence.\n- Duplicate handling and truthful success/error feedback.\n- Arrival in the intended moderation/admin workflow.\nRepair the actual failure while preserving reporting permissions and anti-abuse safeguards. Do not create real moderation reports or notifications as test fixtures; use isolated end-to-end fixtures and read-only production evidence. Never show success when submission failed.\nPERFORMANCE\nThe owner reports sluggishness in parts of Android. Do not assume weak hardware is the cause. During affected checks, inspect obvious repeated renders, heavy image decoding, oversized DOM lists, duplicate requests and gesture handlers. Fix connected regressions within scope; avoid a separate broad optimization project.\nVERIFICATION AND COMPLETION\nMaintain one ledger mapping every requirement to source implementation, focused review, installed evidence and remaining owner acceptance.\nPrioritize:\n- Actual iPhone keyboard/root-scroll/background isolation.\n- Composer edit versus create semantics and dismissal cleanup.\n- Reader identity/access across accounts and duplicate Verse names.\n- Avatar delivery across the newly reported surfaces.\n- Page/tab gesture arbitration.\n- Local attachment previews and all 50 MB enforcement layers.\n- Complete catalog/sorting across pagination.\n- Share clipping, Overview media and Profile expansion.\n- Reporting persistence and truthful feedback.\nUse focused fixtures and affected-consumer checks. Preserve historical failures and distinguish browser automation from physical touch/keyboard proof. Initial caret and iPhone isolation must not be marked fixed solely because a mock passed.\nResolve concrete review findings directly between owners. No broad historical-suite restart or repeated coordinator approval for routine implementation.\nRELEASE AND DELIVERY\nPreserve current backend lineage, source/legal bindings, native settings, signing, website/Aesthetic and deployment guards. New backend/storage/configuration/schema work must be prepared as a concrete reviewed release proposal; previous source-specific production grants do not authorize unrelated changes. Request one scoped approval when needed, with verification and rollback.\nAfter matching source reviews and any required production dependency receipts:\n- Server publishes one exact combined R/C/root/frontend/backend handoff.\n- Both platform leads build that same R.\n- At safe stopping points, freshly inspect accounts, sessions, all legitimate drafts and pending work.\n- Install in place, verify artifacts/preflight and perform brief affected observations.\n- Clean up diagnostics and return both phones.\nNo uninstall, storage clearing, forced account switch, production outage, protected replay or agent-generated real social/reporting action. Preserve Photo312/event1917, Video323/event1928 and closed recovery proof; never replay 0947aa67 or 20dcb1ce.\nFINAL REPORT\nWhen both phones are delivered, publish one consolidated coordinator report linking exact sources, reviews, deployments, independent installation receipts, requirement outcomes and unresolved limits.\nGive the owner a short natural-recheck summary. Routine agent injections happen during execution; the coordinator is brought in for major decisions, genuine blockers and final delivery.\n\n\n# Owner walkthrough (Appendix C, verbatim)\n\nThe owner's original observations and intent, embedded in `rora/docs/parking.md`. Original attachment: \"Pasted text(20261016-034224).txt\", recorded sha256 `f0a91843eef7d746196c97e1da283c9a1bc77e78dabbab4477304dd68842a2a3`; embedded body sha256 `b68915b7703e867632325e89a05b9f6ed63fa351a07ed75eace748c16aa14023`.\n\n---\n\nRecheck has been done, and now time to procced, i would say feed batch 4 but noo i want to include fixes from other sections as well in rora main because fixes are becoming less and less so we should a big batch  and then aother big batch and so on.  Now most of these problems if not all come from the iphone inspection, the Ui issues that is, the stuff that im about to request a change on applies to both phones though \nFirst of all is the the glitch where a comment overlay can be pushed up byt they keyboard to leave an unatural gap between the bottom of the opened comment overlay panel and the keyboard and the user can interact with the background while the overlay is open and this happens when i open the comment overlay(which it opens normaly to the half opened position when i click comment icon on a post) and i simply click edit then this gitch happens 100% of the time regardless of which post. When i press cancel it disappears, now this ONLY happens for the iphone strangely enough, on the androdi it doesnt. Evern when the comment overlay panel is open in full mode and i press edit it this glitch happens. There is another way this glitch is triggered and thats when i press reply on a comment but not the same way as edit. When i press reply on a comment it works just fine, the message appears and i can begin typing out the reply message, no UI glitches everything works fine but when im in this reply mode and i swipe down arount he bottom left area above the keyboard(near the start of the input field in a certain way) it interacts with the background an casues it to scroll globaly like a webpage while the overlay is open an i know this because the nav bar with the title and everything scrolls out of view which is suppsoed to be immposible , such global scrolling (i bet its the same thing when edit happens) should be completley and utterly disabled , when i do that the glitch activats and i can interact with the background while the comment overlay is opened, and this glitch seems more pronounced when its the aessthetic comment compared to liblary but nevertheless its still an bug that needs to be removed. Again this has only been seen for the iphone, the android no matter how hard i tried to trigger it did not show it , it worked normally although the reactivness of the UI on the android is very sluggish in some parts which im just suspecting might be the hardware of the phone being weak because its not sluggish with the iphone but the UI is extremly clean with no UI defects compared to the iphone so the imac needs to double down and match it to the androids in respect to the diffrent binaries ofcourse. What i want is that when a comment overlay is opened, interaction with background activity should be 100% impossible until the comment overly is closed, simple. And even if somehow by a miracle the user manages to interact with the background while a comment overlay is opened then global scrolling should be disabled at the deepest layer possible where the whole app behaves like a webpage and scrolls up and down. Those two rules should deal with most of it but also find out why this glitch is even triggering and deal with it, there shouldn be any space between the overlays bottom when the keyboard is opened , a space where the user can view the backfround activitny like a post etc, only happens in iphonei havent seen it in android at all.  And with that i would like to add a few changes now, this applies to both phones. When i click reply to a comment it loads the message nicely above the input field and says who im even replying too, i liek that UI so i want it to be utilized when editing a message. Right now when i click edit it opens a spearate input feild in the comments overlay which looks ugly and causes that glitch and the save anc cancel buttons are also too large which makes postioning all akward so instead of correcting all that i want the reply UI to be utilized for edit function. When i click edit it should not spawn a separate input feild , it should load the message or the comment to be edited onto the existing input field where the user can move the cursor and edit the part they want to edit and above where it says cancel reply for the reply function it should say cancel edit instead and where the message is supposed to be loaded for the reply function should simply say \"editing your comment\" and when the user is done editing the simply hit send and it posts the edited comment again with the edited tag .This is much better in my opinion and i want it to be implemented for the edit function , all comment section with a edit function. \nNext is the missing pfps problem, it was finxed for the aesthetic verse comments which is good and ive been mostly testing out with the my liblary reader verse the most so everytime i open the comment i also see the pfp so i thought that it was fully resolved but when i opened the comments or discussion board of another reader verse in the joined verse feed the pfps were missing,  any reader verse that isint my liblary doesnt show pfp and the quiet machine verse with the three works instead of the one with 4 cant even pull content , it says  work not found(center that error message state in the overlay pleaase and the refresh button shoudld actually be a buttion below the error message)  And this is in the iphone, on the android i tried joining one verse, the my liblary verse but i couldnt pull any work from it, it said the same thing soo i think that is a separate problem because i cant pull work or see comment or anything, not even liking on the my liblary verse on android but on the iphone it works just fine for the same verse but not with quiet machines. Might be a data hndling issue on the andorid and iphones side, i couldnt join any other reader verse on the android because in the verse liblary it only showed one reader type verse available to join which means it musve been hiding the invite ones and that is bad , the verse liblary is suppse to show every sinngle verse that has ever been made in the platfrom regardless of its permissions, so that reader row should show all reader type verse not just the public ones, that why there is many rows such as one for just public verse and such. Pfps also dont show in the share overlay when a user wants to share with a friend, infact the pfps arent even circular so that should be fixed as well for both phones because it doesnt show on both android and iphone  and on the iphone when i scroll up i can still see a very thin line above the bezel where the content that has been scrolled up too peaks through, my guess is that the agent didnt close that gap when i asked too last time and left a little sliver , the android is fine, the UI glitches are all iphone right now. Also small not but when i preview a verse and i open its info by clicking the book icon the pfp of the author doesnt show as well, resolve that too and that should be all the pfp issues\nNext is in the search overlay, when swiping right on a recent search history row it shows an x button but its not circular , make it small and circular , right now its oval and it looks bad. and make sure the x icon is centered in the circle button.\nAnd then after that another small problem..not really a problem, change \"view N loaded replies or reply to just view N replies..basically remove the \"loaded \" keyword is all when a comment has a reply\ni also want all opeations to close whenever the comment overlay is closed meaing if im mid reply and i close the comment overlay and i repopen it everything should be reset if the user didn hit send, same thing for edits. \nNext is in the message section, when im in there and i swipe right it switches to look into and when i swipe left it switches back to the main dms, reverse that order so that when i swipe left it switches to look into and when i swipe right from look into it switches back to main dms and when i swipe right again from main dms it takes me back to the previous page i was in (the swipe right gesture acts like a back button to go back to previous place) be it feed or verse section but it only works for actual pages not overlays  such as from settings  or from verse previews or from view profiles etc. THis change naturally applies to both phones. THen I want it that when a user selects an image from their phone and its in preview, the image should actually show instead of just a file name, it should render but not actual size, a miniture size of it . THen i want u to increase data limit to 50MB and allow users to select multiple images too not everytime they have to reopen and select another one. Same thing with video, just a miniture version of it with the play version. Same thing for look into messages if a user is able to upload image or videos, the only thing that can remain a file is an actual file like pdf or so and the file name should display instead of a randomized verion. In the look into section, when i tap on a verse look into it opens up a dropdown but when i tap it again it closes then quickly repopens, fix that , it should act as a switch, tap it then it opens and when tapped again it closes the drop down , simple. Now for verse look into such as showcase verse that are discussion boards for a particular work, at the very top it should show the actual work image for example the caser verse which is a showcase verse and it only has one work which is makimaa and when clicked it opens up its discussion board, above it shows like basic info of the work , i instead want it to show the actual miniture version of the work with basic info about it liek it is now then below is the actual discussion board\nNext is the verse section and here its mostly just logic work where in the joiend section, all verses should be orderd in alphabetical order by default but  the verse with the default tag always comes first in the array then followed by verse that have been favourited then lastly alphabetical order kicks in and as for the order of favourtied verse if there is quite a few , its chronological order. And this applies to owned verse as well the alphabetical order and favourited verse coming first in the array and among favourited its chronological order.  and lastly is the verse liblary, it seems its missing verses which should be impossible. I want u to make sure that the verse liblary displays every single verse that exists in rora regardless of anything and everything, every verse and they should be in their respective sections so that means the invite only verses should also have their own section too  like public verses and verse with no recipies,  the early generation verses should also have their won section called first generation verse , the ones that were pre recipe . Then in the create verse section, there is also a UI glitch where if i open a verse keyboard it pushes the whole page up , that needs to be evaluated, the page itself should be static and the contents themselves should scroll in the static page so when the keyboard opens nothing should get pushed up at all. Also when i select an input field it should show the input field above the keyboard by default, not have to scroll up or down to see it and reduce the text for the \"describe your verse\" input field just a bit for the phone UI. \nTHen in the overview section i have but one problem, the verse banner gifs are not showing , might be a data issue or something but they are suppose to show on the subaccounts carousel, they are suppsoed to show there if the verse has a verse banner gif if not then the hero  and if no hero then it defaults to the black background so find out why the data isint reaching. \nThen lastly in the profile section the verse post comments , when i click it it expands and show the comments which is good but i want it to expand to a maximum of three comments, anything more and it internally scrolls, also reduce the comment height by just a bit. And in that same comment container , i want u to add a title saying {verseName } comments centered at the x axis  and on the right side of the title add a expand icon and when clicked it it opens up a full comments overlay showing all the comments, same as the joined verse feed with all the replies and such(all replies need to be in a closed state by default, this should apply to all replies so the user can click them to expand and view them to reduce clutter) \nThen check why the report post logic doesnt function as well. That the next big batch, synthesize the brief\n"
+ },
+ "tasks": [
+  {
+   "id": "server-start",
+   "owner": "server",
+   "capability": "server-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "brief"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "server-source",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "server-progress",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Batch 4 kickoff. First reconcile the R12 iPhone receipt 3a1c2cb6 read-only and confirm the baseline (docs/batch4/baseline.md); then start your investigation/contract units. Work one coherent unit from the ledger, commit, push, update the ledger/index, and publish ONE handoff. Publish server-source as soon as a first consumable contract set exists (Android adapts to it), otherwise server-progress. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 1
+  },
+  {
+   "id": "server-continue",
+   "owner": "server",
+   "capability": "server-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "server-progress"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "server-progress",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "server-source",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Continue your backend units from your last server-progress commit. Work one coherent unit from the ledger, commit, push, update the ledger/index, and publish ONE handoff. Publish server-source when the result is consumable (contracts and/or implementation), otherwise server-progress. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 12
+  },
+  {
+   "id": "server-continue-after-source",
+   "owner": "server",
+   "capability": "server-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "server-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "server-progress",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "server-source",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    },
+    {
+     "type": "review-pass",
+     "satisfies": "server-complete",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "You published server-source (VALIDATED INPUTS). If backend work remains, continue (server-progress or a new server-source). If that exact server-source commit is your complete backend candidate, publish review-pass satisfies \"server-complete\" with source = that commit and nothing else. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 8
+  },
+  {
+   "id": "server-contract-request",
+   "owner": "server",
+   "capability": "server-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "changes-required",
+     "from": "android",
+     "satisfies": "contract-request",
+     "bind_to": "server-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "server-source",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "server-progress",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Android asked for a contract on your current server-source (VALIDATED INPUTS). Provide exactly that contract (document it in docs/reports/main-batch4/contracts.md with a stable id) and publish a new server-source; or server-progress if more work must come first. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 4
+  },
+  {
+   "id": "server-address-review",
+   "owner": "server",
+   "capability": "server-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "changes-required",
+     "from": "imac",
+     "satisfies": "server-review",
+     "bind_to": "server-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "server-source",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "server-progress",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "The iMac review asked for changes on your latest server-source. Address exactly those findings and publish a new server-source. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 5
+  },
+  {
+   "id": "server-review-ios",
+   "owner": "server",
+   "capability": "review",
+   "retry_safe": true,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "imac",
+     "satisfies": "ios-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "review-pass",
+     "satisfies": "ios-review",
+     "recipients": [
+      "imac"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "ios-review",
+     "recipients": [
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Independently review the exact ios-source commit in VALIDATED INPUTS (native-only changes and findings) against the brief, ownership and preservation rules. Publish review-pass or changes-required, satisfies \"ios-review\", source = that ios commit, with precise scoped findings. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 8
+  },
+  {
+   "id": "server-assemble",
+   "owner": "server",
+   "capability": "assemble",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "review-pass",
+     "from": "imac",
+     "satisfies": "client-review",
+     "bind_to": "client-candidate",
+     "newer_than": [
+      "server-source",
+      "ios-source"
+     ]
+    },
+    {
+     "type": "review-pass",
+     "from": "imac",
+     "satisfies": "server-review",
+     "bind_to": "server-source"
+    },
+    {
+     "type": "review-pass",
+     "from": "server",
+     "satisfies": "server-complete",
+     "bind_to": "server-source"
+    },
+    {
+     "type": "review-pass",
+     "from": "server",
+     "satisfies": "ios-review",
+     "bind_to": "ios-source"
+    },
+    {
+     "type": "review-pass",
+     "from": "imac",
+     "satisfies": "ios-complete",
+     "bind_to": "ios-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "combined-source",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "All inputs are reviewed and declared complete. Assemble the exact combined R on server/main-batch4-r from the R12 lineage: the reviewed client candidate, your accepted server-source and the reviewed ios-source; merge legal bindings by path (activation=false), verify trees, run backend tests and a client build check, push. Publish source-ready combined-source with the release proposal in the body and requested_action for the owner (deploy then confirm Backend live, or confirm Backend live if nothing server-side changed). Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 5
+  },
+  {
+   "id": "server-verify-deploy",
+   "owner": "server",
+   "capability": "verify",
+   "retry_safe": true,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "combined-source"
+    },
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "backend-live",
+     "bind_to": "combined-source",
+     "owner_prompt": "Backend for this combined R is live as proposed (deployed by you), or nothing server-side changed. Confirm to let the server verify and the phones build."
+    }
+   ],
+   "produces": [
+    {
+     "type": "review-pass",
+     "satisfies": "deploy-verified",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "The owner confirmed Backend live for this exact R. Read-only: verify the production dependency (Railway deployment commit and /health deployedSha match the proposal, read-only contract probes) or, if nothing server-side changed, that the deployed backend tree equals R's. Publish review-pass satisfies \"deploy-verified\" with source = R and the deployment evidence, or blocked with the exact discrepancy. Never fabricate a receipt. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 5
+  },
+  {
+   "id": "server-verify",
+   "owner": "server",
+   "capability": "verify",
+   "retry_safe": true,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "installed",
+     "from": "android",
+     "satisfies": "android-installed",
+     "bind_to": "combined-source"
+    },
+    {
+     "type": "installed",
+     "from": "imac",
+     "satisfies": "ios-installed",
+     "bind_to": "combined-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "review-pass",
+     "satisfies": "batch-verified",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "release-findings",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Both phones report installs of R. Independently reconcile both receipts against R (commit, artifact sha256, preservation evidence), the ledger, reviews and deployment; write docs/reports/main-batch4/final-report.md. Publish review-pass \"batch-verified\" (source = R; body = the owner's short natural-recheck summary with implemented / reviewed / installed and observed / unverified-or-blocked kept separate), or changes-required \"release-findings\" (source = R) naming the responsible owner per concrete installed defect. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 4
+  },
+  {
+   "id": "server-fix-release",
+   "owner": "server",
+   "capability": "server-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "changes-required",
+     "from": "server",
+     "satisfies": "release-findings",
+     "bind_to": "combined-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "server-source",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "server-progress",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Your release findings on R (VALIDATED INPUTS). Fix only the findings assigned to the server and publish a new server-source; if none are yours, republish your current server-source commit unchanged and say \"no server change\". Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 3
+  },
+  {
+   "id": "android-start",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "brief"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-progress",
+     "recipients": [
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "client-candidate",
+     "recipients": [
+      "imac",
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "contract-request",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Batch 4 kickoff. Confirm the baseline, seed the live ledger (docs/reports/main-batch4/ledger.md) from docs/batch4/ledger.md, then your first unit. Work one coherent unit from the ledger, commit, push, update the ledger/index, and publish ONE handoff. Publish client-progress, or client-candidate when every section is implemented and integrated. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 1
+  },
+  {
+   "id": "android-continue",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "android",
+     "satisfies": "client-progress"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-progress",
+     "recipients": [
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "client-candidate",
+     "recipients": [
+      "imac",
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "contract-request",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Continue the shared-client units from your last client-progress commit. Work one coherent unit from the ledger, commit, push, update the ledger/index, and publish ONE handoff. Publish client-progress, or client-candidate when complete and integrated with the latest server-source and ios-source. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 12
+  },
+  {
+   "id": "android-incorporate-server",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "server-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-progress",
+     "recipients": [
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "client-candidate",
+     "recipients": [
+      "imac",
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "contract-request",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "The server published server-source (VALIDATED INPUTS). Fetch that exact commit, adapt the client to its contracts, and publish client-progress if you are still mid-units or a new client-candidate if your candidate stage was reached. If no client change is needed, republish your current commit under the same name and say \"no change needed\". Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 8
+  },
+  {
+   "id": "android-incorporate-ios",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "imac",
+     "satisfies": "ios-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-progress",
+     "recipients": [
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "client-candidate",
+     "recipients": [
+      "imac",
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "contract-request",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "The iMac published ios-source (reproductions, findings, native contributions). Integrate its shared findings into shared code, then publish client-progress or client-candidate as appropriate; if nothing in the client must change, republish your current commit under the same name and say so. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 8
+  },
+  {
+   "id": "android-address-review",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "changes-required",
+     "from": "imac",
+     "satisfies": "client-review",
+     "bind_to": "client-candidate"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-progress",
+     "recipients": [
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "client-candidate",
+     "recipients": [
+      "imac",
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "contract-request",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "The iMac review asked for changes on your latest client-candidate. Address exactly those findings and publish a new client-candidate. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 5
+  },
+  {
+   "id": "android-fix-release",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "changes-required",
+     "from": "server",
+     "satisfies": "release-findings",
+     "bind_to": "combined-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-progress",
+     "recipients": [
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "client-candidate",
+     "recipients": [
+      "imac",
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Release findings on R (VALIDATED INPUTS). Fix only the findings assigned to the client and publish a new client-candidate; if none are yours, republish your current candidate unchanged and say so. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 3
+  },
+  {
+   "id": "android-owner-observation",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "android-observation"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-progress",
+     "recipients": [
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "client-candidate",
+     "recipients": [
+      "imac",
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "contract-request",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "The owner reported an observation or performed a requested action (requested action text in VALIDATED INPUTS). Use it, continue the affected unit, and publish client-progress or client-candidate. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 1
+  },
+  {
+   "id": "android-release",
+   "owner": "android",
+   "capability": "android-release",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "android-build",
+    "android-install"
+   ],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "combined-source"
+    },
+    {
+     "type": "review-pass",
+     "from": "server",
+     "satisfies": "deploy-verified",
+     "bind_to": "combined-source"
+    },
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "phones-available"
+    }
+   ],
+   "produces": [
+    {
+     "type": "installed",
+     "satisfies": "android-installed",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Build the Android app from EXACTLY the combined R and install it in place under the owner's standing phone terms (phones-available, VALIDATED INPUTS): check_go(\"android-build\") before building and check_go(\"android-install\") before installing; fresh preservation inspection first; no uninstall or data clear. Publish installed \"android-installed\" with source = R and artifacts [{uri: \"receipt://android/<R>/<apk>\", sha256}], plus preservation evidence and observations per ledger ID. If the terms do not allow installing now, publish blocked with the exact owner action. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 4
+  },
+  {
+   "id": "imac-start",
+   "owner": "imac",
+   "capability": "ios-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "brief"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "ios-progress",
+     "recipients": [
+      "android"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "ios-source",
+     "recipients": [
+      "android",
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Batch 4 kickoff. Confirm the baseline (your R12 receipt 3a1c2cb6 is what is installed, read-only), then unit 1: reproduce the iPhone comment keyboard/root-scroll/background-isolation failures. Work one coherent unit from the ledger, commit, push, update the ledger/index, and publish ONE handoff. Publish ios-source as soon as the reproduction/findings are solid (Android needs them early), otherwise ios-progress. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 1
+  },
+  {
+   "id": "imac-continue",
+   "owner": "imac",
+   "capability": "ios-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "imac",
+     "satisfies": "ios-progress"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "ios-progress",
+     "recipients": [
+      "android"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "ios-source",
+     "recipients": [
+      "android",
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Continue your reproduction/native units from your last ios-progress commit. Work one coherent unit from the ledger, commit, push, update the ledger/index, and publish ONE handoff. Publish ios-source when findings or native changes are ready for Android and server review, otherwise ios-progress. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 10
+  },
+  {
+   "id": "imac-continue-after-source",
+   "owner": "imac",
+   "capability": "ios-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "imac",
+     "satisfies": "ios-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "ios-progress",
+     "recipients": [
+      "android"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "ios-source",
+     "recipients": [
+      "android",
+      "server"
+     ]
+    },
+    {
+     "type": "review-pass",
+     "satisfies": "ios-complete",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "You published ios-source (VALIDATED INPUTS). If native/reproduction work remains, continue (ios-progress or a new ios-source). If that exact ios-source commit is your complete native contribution, publish review-pass satisfies \"ios-complete\" with source = that commit and nothing else. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 8
+  },
+  {
+   "id": "imac-review-client",
+   "owner": "imac",
+   "capability": "review",
+   "retry_safe": true,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "android",
+     "satisfies": "client-candidate"
+    },
+    {
+     "type": "source-ready",
+     "from": "imac",
+     "satisfies": "ios-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "review-pass",
+     "satisfies": "client-review",
+     "recipients": [
+      "android",
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "client-review",
+     "recipients": [
+      "android"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "ios-progress",
+     "recipients": [
+      "android"
+     ]
+    }
+   ],
+   "instructions": "Independently review the exact client-candidate commit in VALIDATED INPUTS against the brief, the ledger and your iPhone evidence (with your latest ios-source). Publish review-pass or changes-required, satisfies \"client-review\", source = the CLIENT commit, with precise scoped findings. If a native-only change of yours must come first, publish ios-progress instead and say why; the review runs again once your new ios-source exists. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 8
+  },
+  {
+   "id": "imac-review-server",
+   "owner": "imac",
+   "capability": "review",
+   "retry_safe": true,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "server-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "review-pass",
+     "satisfies": "server-review",
+     "recipients": [
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "server-review",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Independently review the exact server-source commit in VALIDATED INPUTS (scoped backend changes and contracts). Publish review-pass or changes-required, satisfies \"server-review\", source = that server commit, with precise scoped findings. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 8
+  },
+  {
+   "id": "imac-address-ios-review",
+   "owner": "imac",
+   "capability": "ios-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "changes-required",
+     "from": "server",
+     "satisfies": "ios-review",
+     "bind_to": "ios-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "ios-progress",
+     "recipients": [
+      "android"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "ios-source",
+     "recipients": [
+      "android",
+      "server"
+     ]
+    }
+   ],
+   "instructions": "The server review asked for changes on your latest ios-source. Address exactly those findings and publish a new ios-source. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 5
+  },
+  {
+   "id": "imac-fix-release",
+   "owner": "imac",
+   "capability": "ios-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "changes-required",
+     "from": "server",
+     "satisfies": "release-findings",
+     "bind_to": "combined-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "ios-progress",
+     "recipients": [
+      "android"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "ios-source",
+     "recipients": [
+      "android",
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Release findings on R (VALIDATED INPUTS). Fix only the findings assigned to native iOS and publish a new ios-source; if none are yours, republish your current ios-source unchanged and say so. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 3
+  },
+  {
+   "id": "imac-owner-observation",
+   "owner": "imac",
+   "capability": "ios-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "iphone-observation"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "ios-progress",
+     "recipients": [
+      "android"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "ios-source",
+     "recipients": [
+      "android",
+      "server"
+     ]
+    }
+   ],
+   "instructions": "The owner performed the requested iPhone gesture/observation (their report is the requested action text in VALIDATED INPUTS). Use it as owner-performed evidence, continue the affected unit, and publish ios-progress or ios-source. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 1
+  },
+  {
+   "id": "ios-release",
+   "owner": "imac",
+   "capability": "ios-release",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "ios-build",
+    "ios-install"
+   ],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "combined-source"
+    },
+    {
+     "type": "review-pass",
+     "from": "server",
+     "satisfies": "deploy-verified",
+     "bind_to": "combined-source"
+    },
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "phones-available"
+    }
+   ],
+   "produces": [
+    {
+     "type": "installed",
+     "satisfies": "ios-installed",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Build the iOS app in Xcode from EXACTLY the combined R and install it in place under the owner's standing phone terms (phones-available, VALIDATED INPUTS): check_go(\"ios-build\") before building and check_go(\"ios-install\") before installing; fresh preservation inspection first; no uninstall or data clear. Publish installed \"ios-installed\" with source = R and artifacts [{uri: \"receipt://imac/<R>/<app>\", sha256}], plus preservation evidence and observations per ledger ID. If the terms do not allow installing now, publish blocked with the exact owner action. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your role branch. Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 4
+  }
+ ],
+ "completion": {
+  "requires": [
+   {
+    "type": "review-pass",
+    "from": "server",
+    "satisfies": "batch-verified",
+    "bind_to": "combined-source"
+   }
+  ]
+ }
+}
