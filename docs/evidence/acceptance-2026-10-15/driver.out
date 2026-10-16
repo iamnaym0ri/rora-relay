@@ -1,0 +1,34 @@
+acceptance driver: timeline /home/iamnaym0ri/rora-transfer/acceptance-2026-10-15/timeline.jsonl
+PASS  setup  acceptance manifests registered by the owner — {"ACCEPT-D1":"active","ACCEPT-D2":"active","ACCEPT-D3":"active","ACCEPT-D4":"active","ACCEPT-D5":"active"}
+D4: waiting for the owner to pause globally (owner script)…
+PASS  D4  owner request arrived while the global pause was on — {"request":"0eab43be-55c3-455c-bfb3-529a46cd59dc","seq":10,"at":"2026-10-16T02:29:25.166Z"}
+PASS  D4  all three runners evaluated the request and hold their task as scheduled — {"server":"scheduled","android":"scheduled","imac":"scheduled"}
+PASS  D4  every runner reports the pause as in effect and idle (dashboard "paused (idle)") — {"server":{"effective_pause":true,"active":null,"task":"scheduled"},"android":{"effective_pause":true,"active":null,"task":"scheduled"},"imac":{"effective_pause":true,"active":null,"task":"scheduled"}}
+PASS  D4  no Codex turn started anywhere while paused — {"paused_seconds":130,"started_before_resume":[],"running_before_resume":[]}
+PASS  D4  server runner log shows dispatch held by the pause — {"held_lines":5}
+PASS  D4  after resume each machine ran its task exactly once and the batch completed — {"started":{"server":["2026-10-16T02:31:26.402Z"],"android":["2026-10-16T02:31:27.065Z"],"imac":["2026-10-16T02:31:26.364Z"]},"completed_at":"2026-10-16T02:31:54.083Z"}
+PASS  D1  original source-ready accepted — {"ok":true,"seq":17,"id":"844fef8a-70d9-4148-9ba4-128ef3843526","duplicate":false}
+PASS  D1  resend with the same message id is collapsed to the original (not stored) — {"ok":true,"seq":17,"id":"844fef8a-70d9-4148-9ba4-128ef3843526","duplicate":"same-id"}
+PASS  D1  new message id with the same dedup key is collapsed to the original (not stored) — {"ok":true,"seq":17,"id":"844fef8a-70d9-4148-9ba4-128ef3843526","duplicate":"same-dedup-key"}
+PASS  D1  semantic duplicate (same commit, new id and dedup key) is stored and delivered as a new message — {"ok":true,"seq":19,"id":"20f8ffd2-686e-40d0-ac13-2d01ba6b06b8","duplicate":false}
+PASS  D1  imac processed the duplicate during its turn without starting a second turn — {"delivery":{"state":"processed","note":"evaluated against task gates","processed_at":"2026-10-16T02:32:00.733Z"},"started":1,"execution":"imac-mvacqgsp-mfwvs"}
+PASS  D1  duplicate after the task completed starts no new work — {"delivery":{"state":"processed","note":"evaluated against task gates","processed_at":"2026-10-16T02:33:57.457Z"},"started":["2026-10-16T02:31:55.640Z"],"task":{"state":"completed","execution_id":"imac-mvacqgsp-mfwvs"},"imac_active":null}
+PASS  D1  exactly one review-pass from imac — ["0d97c0e9-7af3-4980-b4f0-171b8c095ee8"]
+PASS  D1  batch completed on the close message — {"status":"complete","completed_at":"2026-10-16T02:34:28.269Z","stopped_at":null}
+PASS  D1  a further duplicate after the batch completed is refused by the board — {"ok":false,"status":409,"error":"409 batch ACCEPT-D1 is complete"}
+PASS  D2  second input queued while the first turn runs (task scheduled, queue length 1, no second turn) — {"second":"scheduled","queue_length":1,"active":"d2-first"}
+PASS  D2  second turn started only after the first completed; one turn each; batch complete — {"first_pass":"2026-10-16T02:36:29.266Z","first_completed":"2026-10-16T02:36:32.101Z","second_started":"2026-10-16T02:36:34.998Z","starts":[1,1]}
+PASS  D5  turn that ended without a handoff is recorded blocked with a no-handoff blocker — {"state":"blocked","detail":"no valid handoff published","claimed_completed_by_agent":true,"blockers":["imac:nohandoff:imac-mvacwsp0-sw4ew","msg:d24c1ae6-888c-4aa9-af3f-eddfd68b9cf7"]}
+PASS  D5  agent-reported blocked is recorded blocked with its blocker — {"state":"blocked","detail":"agent reported blocked","message":"d24c1ae6-888c-4aa9-af3f-eddfd68b9cf7"}
+PASS  D5  neither task ends completed and the batch does not complete — {"batch":"active","final":["blocked","blocked"]}
+D3: waiting for the laptop setup agent to arm its restart watcher…
+PASS  D3  laptop queued d3-queued behind the running d3-hold — {"hold":"running","queued":"scheduled","queue_length":1}
+PASS  D3  server runner restarted while its task waited: reconnected, nothing dispatched — {"log":["stopping (active Codex turns keep running in the daemon; reconciled on next start)","connected to codex app-server 0.163.0 via daemon, full access for managed threads"]}
+PASS  D3  laptop: d3-hold completed once and d3-queued ran once, only after it (no replay across the restart) — {"hold":["completed",1,"2026-10-16T02:42:44.428Z"],"queued":["completed",1,"2026-10-16T02:42:46.097Z"]}
+PASS  D3  server runner restarted mid-turn: reattached to the in-progress turn, nothing re-dispatched — {"log":["stopping (active Codex turns keep running in the daemon; reconciled on next start)","connected to codex app-server 0.163.0 via daemon, full access for managed threads","reconcile server-mvad4rb2-qrdlz: turn 01a14297-6993-7ee2-98e0-3c38a01122d9 still in progress -> reattached"]}
+FAIL  D3  server task completed with exactly one turn start; batch complete — {"state":"running","starts":1,"batch":{"status":"complete","completed_at":"2026-10-16T02:46:09.412Z","stopped_at":null}}
+PASS  D3  no task from any other batch was started again after the restarts — []
+PASS  D4  server Codex thread for ACCEPT-D4 holds exactly one turn per server execution — {"turns":[["completed","server-mvacn9ng-64tit.a1"]],"executions":[["d4-server","completed","server-mvacn9ng-64tit.a1"]]}
+PASS  D3  server Codex thread for ACCEPT-D3 holds exactly one turn per server execution — {"turns":[["inProgress","server-mvad4rb2-qrdlz.a1"]],"executions":[["d3-server-hold","running","server-mvad4rb2-qrdlz.a1"]]}
+
+28/29 checks passed. Results: /home/iamnaym0ri/rora-transfer/acceptance-2026-10-15/results.json

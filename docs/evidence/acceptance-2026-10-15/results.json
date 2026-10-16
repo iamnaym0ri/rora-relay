@@ -1,0 +1,374 @@
+{
+  "at": "2026-10-16T02:46:09.769Z",
+  "host": "rora-Server",
+  "board": "http://100.101.215.2:7311",
+  "results": [
+    {
+      "id": "setup",
+      "check": "acceptance manifests registered by the owner",
+      "pass": true,
+      "detail": {
+        "ACCEPT-D1": "active",
+        "ACCEPT-D2": "active",
+        "ACCEPT-D3": "active",
+        "ACCEPT-D4": "active",
+        "ACCEPT-D5": "active"
+      }
+    },
+    {
+      "id": "D4",
+      "check": "owner request arrived while the global pause was on",
+      "pass": true,
+      "detail": {
+        "request": "0eab43be-55c3-455c-bfb3-529a46cd59dc",
+        "seq": 10,
+        "at": "2026-10-16T02:29:25.166Z"
+      }
+    },
+    {
+      "id": "D4",
+      "check": "all three runners evaluated the request and hold their task as scheduled",
+      "pass": true,
+      "detail": {
+        "server": "scheduled",
+        "android": "scheduled",
+        "imac": "scheduled"
+      }
+    },
+    {
+      "id": "D4",
+      "check": "every runner reports the pause as in effect and idle (dashboard \"paused (idle)\")",
+      "pass": true,
+      "detail": {
+        "server": {
+          "effective_pause": true,
+          "active": null,
+          "task": "scheduled"
+        },
+        "android": {
+          "effective_pause": true,
+          "active": null,
+          "task": "scheduled"
+        },
+        "imac": {
+          "effective_pause": true,
+          "active": null,
+          "task": "scheduled"
+        }
+      }
+    },
+    {
+      "id": "D4",
+      "check": "no Codex turn started anywhere while paused",
+      "pass": true,
+      "detail": {
+        "paused_seconds": 130,
+        "started_before_resume": [],
+        "running_before_resume": []
+      }
+    },
+    {
+      "id": "D4",
+      "check": "server runner log shows dispatch held by the pause",
+      "pass": true,
+      "detail": {
+        "held_lines": 5
+      }
+    },
+    {
+      "id": "D4",
+      "check": "after resume each machine ran its task exactly once and the batch completed",
+      "pass": true,
+      "detail": {
+        "started": {
+          "server": [
+            "2026-10-16T02:31:26.402Z"
+          ],
+          "android": [
+            "2026-10-16T02:31:27.065Z"
+          ],
+          "imac": [
+            "2026-10-16T02:31:26.364Z"
+          ]
+        },
+        "completed_at": "2026-10-16T02:31:54.083Z"
+      }
+    },
+    {
+      "id": "D1",
+      "check": "original source-ready accepted",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "seq": 17,
+        "id": "844fef8a-70d9-4148-9ba4-128ef3843526",
+        "duplicate": false
+      }
+    },
+    {
+      "id": "D1",
+      "check": "resend with the same message id is collapsed to the original (not stored)",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "seq": 17,
+        "id": "844fef8a-70d9-4148-9ba4-128ef3843526",
+        "duplicate": "same-id"
+      }
+    },
+    {
+      "id": "D1",
+      "check": "new message id with the same dedup key is collapsed to the original (not stored)",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "seq": 17,
+        "id": "844fef8a-70d9-4148-9ba4-128ef3843526",
+        "duplicate": "same-dedup-key"
+      }
+    },
+    {
+      "id": "D1",
+      "check": "semantic duplicate (same commit, new id and dedup key) is stored and delivered as a new message",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "seq": 19,
+        "id": "20f8ffd2-686e-40d0-ac13-2d01ba6b06b8",
+        "duplicate": false
+      }
+    },
+    {
+      "id": "D1",
+      "check": "imac processed the duplicate during its turn without starting a second turn",
+      "pass": true,
+      "detail": {
+        "delivery": {
+          "state": "processed",
+          "note": "evaluated against task gates",
+          "processed_at": "2026-10-16T02:32:00.733Z"
+        },
+        "started": 1,
+        "execution": "imac-mvacqgsp-mfwvs"
+      }
+    },
+    {
+      "id": "D1",
+      "check": "duplicate after the task completed starts no new work",
+      "pass": true,
+      "detail": {
+        "delivery": {
+          "state": "processed",
+          "note": "evaluated against task gates",
+          "processed_at": "2026-10-16T02:33:57.457Z"
+        },
+        "started": [
+          "2026-10-16T02:31:55.640Z"
+        ],
+        "task": {
+          "state": "completed",
+          "execution_id": "imac-mvacqgsp-mfwvs"
+        },
+        "imac_active": null
+      }
+    },
+    {
+      "id": "D1",
+      "check": "exactly one review-pass from imac",
+      "pass": true,
+      "detail": [
+        "0d97c0e9-7af3-4980-b4f0-171b8c095ee8"
+      ]
+    },
+    {
+      "id": "D1",
+      "check": "batch completed on the close message",
+      "pass": true,
+      "detail": {
+        "status": "complete",
+        "completed_at": "2026-10-16T02:34:28.269Z",
+        "stopped_at": null
+      }
+    },
+    {
+      "id": "D1",
+      "check": "a further duplicate after the batch completed is refused by the board",
+      "pass": true,
+      "detail": {
+        "ok": false,
+        "status": 409,
+        "error": "409 batch ACCEPT-D1 is complete"
+      }
+    },
+    {
+      "id": "D2",
+      "check": "second input queued while the first turn runs (task scheduled, queue length 1, no second turn)",
+      "pass": true,
+      "detail": {
+        "second": "scheduled",
+        "queue_length": 1,
+        "active": "d2-first"
+      }
+    },
+    {
+      "id": "D2",
+      "check": "second turn started only after the first completed; one turn each; batch complete",
+      "pass": true,
+      "detail": {
+        "first_pass": "2026-10-16T02:36:29.266Z",
+        "first_completed": "2026-10-16T02:36:32.101Z",
+        "second_started": "2026-10-16T02:36:34.998Z",
+        "starts": [
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "D5",
+      "check": "turn that ended without a handoff is recorded blocked with a no-handoff blocker",
+      "pass": true,
+      "detail": {
+        "state": "blocked",
+        "detail": "no valid handoff published",
+        "claimed_completed_by_agent": true,
+        "blockers": [
+          "imac:nohandoff:imac-mvacwsp0-sw4ew",
+          "msg:d24c1ae6-888c-4aa9-af3f-eddfd68b9cf7"
+        ]
+      }
+    },
+    {
+      "id": "D5",
+      "check": "agent-reported blocked is recorded blocked with its blocker",
+      "pass": true,
+      "detail": {
+        "state": "blocked",
+        "detail": "agent reported blocked",
+        "message": "d24c1ae6-888c-4aa9-af3f-eddfd68b9cf7"
+      }
+    },
+    {
+      "id": "D5",
+      "check": "neither task ends completed and the batch does not complete",
+      "pass": true,
+      "detail": {
+        "batch": "active",
+        "final": [
+          "blocked",
+          "blocked"
+        ]
+      }
+    },
+    {
+      "id": "D3",
+      "check": "laptop queued d3-queued behind the running d3-hold",
+      "pass": true,
+      "detail": {
+        "hold": "running",
+        "queued": "scheduled",
+        "queue_length": 1
+      }
+    },
+    {
+      "id": "D3",
+      "check": "server runner restarted while its task waited: reconnected, nothing dispatched",
+      "pass": true,
+      "detail": {
+        "log": [
+          "stopping (active Codex turns keep running in the daemon; reconciled on next start)",
+          "connected to codex app-server 0.163.0 via daemon, full access for managed threads"
+        ]
+      }
+    },
+    {
+      "id": "D3",
+      "check": "laptop: d3-hold completed once and d3-queued ran once, only after it (no replay across the restart)",
+      "pass": true,
+      "detail": {
+        "hold": [
+          "completed",
+          1,
+          "2026-10-16T02:42:44.428Z"
+        ],
+        "queued": [
+          "completed",
+          1,
+          "2026-10-16T02:42:46.097Z"
+        ]
+      }
+    },
+    {
+      "id": "D3",
+      "check": "server runner restarted mid-turn: reattached to the in-progress turn, nothing re-dispatched",
+      "pass": true,
+      "detail": {
+        "log": [
+          "stopping (active Codex turns keep running in the daemon; reconciled on next start)",
+          "connected to codex app-server 0.163.0 via daemon, full access for managed threads",
+          "reconcile server-mvad4rb2-qrdlz: turn 01a14297-6993-7ee2-98e0-3c38a01122d9 still in progress -> reattached"
+        ]
+      }
+    },
+    {
+      "id": "D3",
+      "check": "server task completed with exactly one turn start; batch complete",
+      "pass": false,
+      "detail": {
+        "state": "running",
+        "starts": 1,
+        "batch": {
+          "status": "complete",
+          "completed_at": "2026-10-16T02:46:09.412Z",
+          "stopped_at": null
+        }
+      }
+    },
+    {
+      "id": "D3",
+      "check": "no task from any other batch was started again after the restarts",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "id": "D4",
+      "check": "server Codex thread for ACCEPT-D4 holds exactly one turn per server execution",
+      "pass": true,
+      "detail": {
+        "turns": [
+          [
+            "completed",
+            "server-mvacn9ng-64tit.a1"
+          ]
+        ],
+        "executions": [
+          [
+            "d4-server",
+            "completed",
+            "server-mvacn9ng-64tit.a1"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "D3",
+      "check": "server Codex thread for ACCEPT-D3 holds exactly one turn per server execution",
+      "pass": true,
+      "detail": {
+        "turns": [
+          [
+            "inProgress",
+            "server-mvad4rb2-qrdlz.a1"
+          ]
+        ],
+        "executions": [
+          [
+            "d3-server-hold",
+            "running",
+            "server-mvad4rb2-qrdlz.a1"
+          ]
+        ]
+      }
+    }
+  ]
+}

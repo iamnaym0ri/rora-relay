@@ -249,7 +249,8 @@ async function D3() {
   const rl = serverLog(sinceR);
   check('D3', 'server runner restarted mid-turn: reattached to the in-progress turn, nothing re-dispatched', /still in progress -> reattached/.test(rl) && !/dispatched/.test(rl),
     { log: rl.split('\n').filter((l) => /runner\]/.test(l)).map((l) => l.replace(/^.*\[runner\] /, '')) });
-  const done = await waitFor('D3 batch complete', 15 * 60e3, () => manifest(B).status === 'complete');
+  // The agent posts its handoff (which completes the batch) a few seconds before its turn ends: wait for both.
+  const done = await waitFor('D3 batch complete and server turn finished', 15 * 60e3, () => manifest(B).status === 'complete' && ['completed', 'blocked'].includes(task(B, 'd3-server-hold').state));
   check('D3', 'server task completed with exactly one turn start; batch complete', Boolean(done) && task(B, 'd3-server-hold').state === 'completed' && started(B, 'd3-server-hold').length === 1,
     { state: task(B, 'd3-server-hold').state, starts: started(B, 'd3-server-hold').length, batch: manifest(B) });
   const others = q("SELECT batch_id, sender, task_id, created_at FROM messages WHERE type='informational' AND dedup_key LIKE 'started:%' AND batch_id<>? AND created_at>?", B, t3);
