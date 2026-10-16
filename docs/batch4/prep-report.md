@@ -108,11 +108,45 @@ This is a preparation receipt. It claims no installation, deployment, product co
 | Standing phone terms | one sentence (O5) |
 | Interactive work | keep it out of the Batch 4 worktrees during the batch (O7) |
 
-## 7. Readiness
+## 7. Rollout and owner decisions (2026-10-16, about 05:15–05:30Z)
 
-**Not ready to launch yet.** What prevents it:
-1. The laptop and iMac local setup receipts: send `injections/laptop.md` and `injections/imac.md`, and relay their evidence blocks back.
-2. Your dry-run decision (O4).
-3. Right before launch: reload the server SSH agent (O2), state the phone terms (O5), and decide on alerts (O3).
+- **Decisions recorded** in `decisions.md`:
+  - D1: fix rollout approved;
+  - D2: the extra dry run explicitly waived, with the evidence kept and the residual limit;
+  - D3: an audible alarm on the owner's Windows laptop instead of ntfy (no ntfy server, account or topic created; `rora-watchdog` not used);
+  - D4: standing phone availability, with the exact `phones-available` text;
+  - D5: launch authorized once the receipts and prerequisites are met;
+  - D6: production approval stays separate;
+  - D7: the server SSH agent was reloaded.
+- **Rollout revision:** relay `main` = **`8f8edd5a3f946219e41bc60604ccfc4a7e51a24f`**. It is the merge of `fix/main-b4-owner-attention` (`b5b1f727` + `78de0ac5`) and `prep/main-b4` (`48ab0ec`).
+  - The manifest, role briefs and task semantics are unchanged: manifest sha `aad91c61…`, 27 tasks.
+- **Checks:**
+  - **Fix branch:** 41/41 unit and 50/50 simulated end-to-end.
+  - **Rollout merge:** 52/52 unit, including `owner-attention` 10/10 and `main-b4-flow` 11/11.
+  - **Notifier:** `-Check` was run against a throwaway board (feed OK, 401 for a wrong credential, no token in the log). Both PowerShell scripts parse.
+- **The four required properties:**
+  - **Retry reconciles before anything restarts.** A still-running Codex turn is reattached. An existing valid handoff completes the task. Otherwise it re-runs with the previous attempt's outcome and side-effect evidence in its prompt.
+  - **No blind replay.** `check_go` refuses builds and installs on a retried execution until the agent reports the verified current state, and deploys stay denied.
+  - **Resolving a blocker never retries anything.**
+  - **Alerts by kind:** blocker, decision and delivered alerts are kept apart from notices (a turn past its budget). Each alert is recorded once; webhook retries are bounded at 20 within 24 h; the laptop rings at most 3 times and suppresses duplicates.
+- **Server deployed** at an idle boundary (05:27Z):
+  - service checkout fast-forwarded to `8f8edd5a`;
+  - board restarted (pid 184391; `notifications` table created; dashboard 200; feed answers);
+  - server runner restarted (pid 184402, connected via daemon);
+  - shared daemon pid 135717 untouched;
+  - all three runners reconnected.
+- **Laptop and iMac:** they still run the earlier relay code, which is compatible with the new board. Their update is `injections/rollout-laptop.md` and `injections/rollout-imac.md`. The laptop also installs the notifier and runs one audible test with the owner present.
 
-When 1 and 2 are done, the launch block in `launch.md` (DO NOT RUN UNTIL READY) registers the batch (L2) and, separately, kicks it off (L4).
+## 8. Readiness
+
+**Not ready to launch yet.** One prerequisite remains: **the laptop and iMac receipts.**
+- **Laptop:** the setup injection evidence (`laptop.md`), plus the rollout evidence (`rollout-laptop.md`), including the owner's confirmation of the audible test.
+- **iMac:** the setup injection evidence (`imac.md`), plus the rollout evidence (`rollout-imac.md`).
+
+When those reconcile (role brief match, `worktrees.rora` mapped and clean on R12, checkpoint published, runner refreshed on the rollout revision with its app-server/daemon unchanged, doctor OK, notifier test heard), the owner runs the launch block in `launch.md`:
+1. register;
+2. check;
+3. kickoff, in a separate step;
+4. the `phones-available` request.
+
+The launch is authorized (D5), and the hidden token prompt is only the credential step.
