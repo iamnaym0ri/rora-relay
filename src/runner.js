@@ -489,8 +489,9 @@ class Runner {
         const ex = this.db.prepare('SELECT * FROM executions WHERE batch_id=? AND manifest_rev=? AND key=?').get(b.batch_id, m.revision, ev.key);
         if (ex) { if (['scheduled', 'retry_wait'].includes(ex.state)) candidates.push({ m, ev, ex }); continue; } // semantic dedup
         const cycles = this.db.prepare("SELECT COUNT(DISTINCT key) n FROM executions WHERE batch_id=? AND manifest_rev=? AND task_id=? AND state NOT IN ('superseded')").get(b.batch_id, m.revision, ev.task.id).n;
-        if (cycles >= (ev.task.max_cycles || m.budgets.max_cycles)) {
-          await this.blocker(`cycles:${b.batch_id}:${ev.task.id}`, b.batch_id, `${ev.task.id} reached its revision-cycle limit (${cycles}).`, 'Decide in a new manifest revision whether to allow more cycles.');
+        const allowance = Number(((c.cycle_allowances || {})[`${b.batch_id}:${ev.task.id}`]) || 0); // owner grant, same revision
+        if (cycles >= (ev.task.max_cycles || m.budgets.max_cycles) + allowance) {
+          await this.blocker(`cycles:${b.batch_id}:${ev.task.id}`, b.batch_id, `${ev.task.id} reached its revision-cycle limit (${cycles}).`, `Allow more cycles for this task on the dashboard (or "relay admin allow-cycles ${b.batch_id} ${ev.task.id} <extra>"); a new manifest revision would restart the batch's gating.`);
           await this.report(b.batch_id, ev.task.id, 'blocked', null, 'revision-cycle limit reached'); continue;
         }
         const id = `${this.role}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;

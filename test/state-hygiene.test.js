@@ -191,3 +191,48 @@ test('board: older board files gain the resolved_reason column without losing ro
   assert.deepStrictEqual(db.prepare('SELECT key, resolved_reason FROM blockers').all().map((r) => ({ ...r })), [{ key: 'k', resolved_reason: null }]);
   db.close();
 });
+
+// ---------------- owner cycle allowance (no new revision) ----------------
+test('board: the owner can allow more cycles for one task in the current revision; the blocker clears only when the cap is lifted', async () => {
+  const b = await startBoard();
+  try {
+    await b.req('admin', 'POST', '/v1/admin/manifest', manifest);
+    const raise = (n) => b.req('android', 'POST', '/v1/blockers', { key: 'cycles:T-H:release', batch_id: 'T-H', text: `release reached its revision-cycle limit (${n}).`, required_action: 'allow more' });
+    await raise(2);
+    assert.strictEqual((await b.req('android', 'POST', '/v1/admin/cycles', { batch_id: 'T-H', task_id: 'release', extra: 2 })).status, 403, 'agents cannot grant');
+    assert.strictEqual((await b.req('admin', 'POST', '/v1/admin/cycles', { batch_id: 'T-H', task_id: 'nope', extra: 2 })).status, 400);
+    assert.strictEqual((await b.req('admin', 'POST', '/v1/admin/cycles', { batch_id: 'T-H', task_id: 'release', extra: 99 })).status, 400);
+    assert.strictEqual((await b.req('admin', 'POST', '/v1/admin/cycles', { batch_id: 'T-H', task_id: 'release', extra: 0 })).status, 200);
+    assert.strictEqual(b.blocker('android:cycles:T-H:release').resolved_at, null, 'no extra cycles: still capped');
+    assert.strictEqual((await b.req('admin', 'POST', '/v1/admin/cycles', { batch_id: 'T-H', task_id: 'release', extra: 2 })).status, 200);
+    assert.strictEqual(b.blocker('android:cycles:T-H:release').resolved_reason, 'auto: owner allowed 2 more cycle(s) for release');
+    assert.deepStrictEqual((await b.req('android', 'GET', '/v1/controls')).body.cycle_allowances, { 'T-H:release': 2 });
+    assert.strictEqual((await b.req('admin', 'GET', '/v1/status')).body.cycle_allowances['T-H:release'], 2);
+    assert.deepStrictEqual(manifest.budgets.max_cycles, 2); // unchanged: no new revision
+    await raise(2); assert.ok(b.blocker('android:cycles:T-H:release').resolved_at, 'late re-delivery of the old limit stays cleared');
+    await raise(4); assert.strictEqual(b.blocker('android:cycles:T-H:release').resolved_at, null, 'the new limit reached: raised again');
+    assert.strictEqual((await b.req('admin', 'GET', '/v1/manifests?batch=T-H')).body.manifest.revision, 1);
+  } finally { b.close(); }
+});
+
+test('runner: an owner cycle allowance lets the next cycle of a capped task be scheduled, same revision', async () => {
+  const g = rig(); g.board.up = true;
+  const m1 = JSON.parse(JSON.stringify(manifest)); m1.tasks[1].max_cycles = 1;
+  g.board.manifest = async () => ({ manifest: m1 });
+  g.board.ack = async () => ({}); g.board.controls = async () => ({ paused: true, batches: [{ batch_id: 'T-H', revision: 1, status: 'active' }] });
+  const src = (seq, ch) => ({ id: `m${seq}`, seq, batch_id: 'T-H', manifest_rev: 1, sender: 'server', type: 'source-ready', satisfies: 'combined-source', source: { repo: 'github.com/x/rora', commit: ch.repeat(40) }, recipients: ['android'] });
+  const ins = (msg) => g.r.db.prepare('INSERT INTO inbox(id,seq,json,stored_at,processed_at) VALUES (?,?,?,?,?)').run(msg.id, msg.seq, JSON.stringify(msg), new Date().toISOString(), new Date().toISOString());
+  const { evaluateTasks } = require('../src/lib/gates');
+  ins(src(1, 'a'));
+  const k1 = evaluateTasks(m1, [src(1, 'a')], 'android').find((e) => e.task.id === 'release').key;
+  g.r.db.prepare("INSERT INTO executions(id,batch_id,manifest_rev,task_id,key,state,attempt,created_at) VALUES ('x1','T-H',1,'release',?,'completed',1,?)").run(k1, new Date().toISOString());
+  ins(src(2, 'b')); // a new source: the next cycle of release
+  g.r.lastBoardOk = Date.now();
+  const run = async (allow) => { g.r.controls = { paused: true, batches: [{ batch_id: 'T-H', revision: 1, status: 'active' }], cycle_allowances: allow }; await g.r.schedule(); };
+  await run({});
+  assert.deepStrictEqual(g.board.blockers.map((x) => x.key), ['cycles:T-H:release']);
+  assert.strictEqual(g.r.db.prepare("SELECT COUNT(*) n FROM executions WHERE task_id='release'").get().n, 1, 'capped: nothing scheduled');
+  await run({ 'T-H:release': 1 });
+  const ex = g.r.db.prepare("SELECT manifest_rev, state FROM executions WHERE task_id='release' AND id<>'x1'").all();
+  assert.deepStrictEqual(ex.map((r) => ({ ...r })), [{ manifest_rev: 1, state: 'scheduled' }], 'next cycle scheduled in revision 1 (dispatch held by the pause)');
+});

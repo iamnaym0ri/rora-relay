@@ -13,6 +13,7 @@
 //    relay admin start-batch <BATCH-ID> <brief.md>      post a brief; all three agents start their part
 //    relay admin confirm-gate <BATCH-ID> backend-live   after YOU deployed the combined commit (or no deploy needed)
 //    relay admin approve <approval-id> accept|decline|cancel | interrupt <role> | retry <role> <execution-id>
+//    relay admin allow-cycles <batch> <task> <extra>
 //    relay admin register-manifest <file.json> | resolve <blocker-id> | request <batch> <rev> <satisfies> <recipient> [text]
 process.removeAllListeners('warning');
 const fs = require('node:fs');
@@ -138,6 +139,10 @@ async function main() {
       return print(await a.req('POST', `/v1/admin/approvals/${pos[2]}`, { decision: pos[3] }));
     }
     if (sub === 'interrupt') return print(await a.req('POST', '/v1/admin/interrupt', { role: pos[2] }));
+    if (sub === 'allow-cycles') { // relay admin allow-cycles <batch> <task> <extra>   total extra cycles for one task, same revision
+      if (!pos[2] || !pos[3] || pos[4] === undefined) throw new Error('usage: relay admin allow-cycles <batch> <task> <extra>');
+      return print(await a.req('POST', '/v1/admin/cycles', { batch_id: pos[2], task_id: pos[3], extra: Number(pos[4]) }));
+    }
     if (sub === 'retry') { // relay admin retry <role> <execution-id>   re-run one blocked task with the same inputs
       if (!pos[2] || !pos[3]) throw new Error('usage: relay admin retry <server|android|imac> <execution-id>');
       return print(await a.req('POST', '/v1/admin/retry', { role: pos[2], execution_id: pos[3] }));

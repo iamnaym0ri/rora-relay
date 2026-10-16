@@ -125,7 +125,7 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
     const ex = db.prepare('SELECT * FROM blockers WHERE key=?').get(key);
     if (ex && !ex.resolved_at) return { id: ex.id, duplicate: true };
     // A late re-delivery (runner outbox after an outage) of a blocker the state has already made irrelevant stays cleared.
-    if (ex && ex.resolved_reason && blockerIrrelevant(ex)) return { id: ex.id, duplicate: true, auto_resolved: ex.resolved_reason };
+    if (ex && ex.resolved_reason && ex.resolved_reason !== 'owner' && blockerIrrelevant(Object.assign({}, ex, { text }))) return { id: ex.id, duplicate: true, auto_resolved: ex.resolved_reason };
     if (ex) db.prepare('UPDATE blockers SET resolved_at=NULL, resolved_reason=NULL, created_at=?, text=?, required_action=?, notified_at=NULL WHERE id=?').run(now(), text, required_action, ex.id);
     else db.prepare('INSERT INTO blockers(key,batch_id,role,text,required_action,created_at) VALUES (?,?,?,?,?,?)').run(key, batch_id ?? null, role, text, required_action, now());
     const row = db.prepare('SELECT id, created_at FROM blockers WHERE key=?').get(key);
@@ -197,6 +197,13 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
     if (['worktree', 'brief', 'session-busy'].includes(kind) && b.batch_id) {
       const r = db.prepare("SELECT task_id FROM task_status WHERE batch_id=? AND role=? AND state IN ('running','completed') AND updated_at > ? LIMIT 1").get(b.batch_id, b.role, b.created_at);
       return r ? `${b.role} has dispatched work in ${b.batch_id} since (${r.task_id})` : null;
+    }
+    if (kind === 'cycles' && b.batch_id) {
+      const task = b.key.slice(b.role.length + 1).split(':').slice(2).join(':');
+      const am = activeManifest(b.batch_id); const t = am && am.manifest.tasks.find((x) => x.id === task);
+      const used = Number((/cycle limit \((\d+)\)/.exec(b.text) || [])[1]);
+      const extra = getControl(`cycles:${b.batch_id}:${task}`, 0);
+      if (t && Number.isFinite(used) && (t.max_cycles || am.manifest.budgets.max_cycles) + extra > used) return `owner allowed ${extra} more cycle(s) for ${task}`;
     }
     if (['turns', 'cycles'].includes(kind) && b.batch_id) {
       const lm = latestManifestRow(b.batch_id);
@@ -358,7 +365,13 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
     const manifests = db.prepare(`SELECT m.batch_id, m.revision, m.status FROM manifests m
       JOIN (SELECT batch_id, MAX(revision) r FROM manifests GROUP BY batch_id) x ON x.batch_id=m.batch_id AND x.r=m.revision`).all();
     const approvals = db.prepare('SELECT id, request_id, execution_id, decision FROM approvals WHERE role=? AND decision IS NOT NULL AND delivered_at IS NULL AND closed_at IS NULL').all(role);
-    return { paused: Boolean(gp || ap), global_pause: gp, agent_pause: ap, batches: manifests, approvals, interrupt: getControl(`interrupt:${role}`, null), retry: getControl(`retry:${role}`, null), server_time: now() };
+    return { paused: Boolean(gp || ap), global_pause: gp, agent_pause: ap, batches: manifests, approvals, interrupt: getControl(`interrupt:${role}`, null), retry: getControl(`retry:${role}`, null), cycle_allowances: cycleAllowances(), server_time: now() };
+  }
+
+  // Owner cycle allowances: extra revision cycles for one task of a batch, granted without a new manifest revision
+  // (a new revision restarts gating: messages of earlier revisions no longer count). Key "<batch>:<task>" -> extra.
+  function cycleAllowances() {
+    return Object.fromEntries(db.prepare("SELECT key, value FROM controls WHERE key LIKE 'cycles:%'").all().map((r) => [r.key.slice(7), JSON.parse(r.value)]));
   }
 
   async function handle(req, res) {
@@ -537,6 +550,16 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
         for (const w of waiters) w();
         return send(200, { ok: true, note: 'the runner reschedules it on next contact if it is still blocked; resolve its blocker on the dashboard' });
       }
+      if (req.method === 'POST' && p === '/v1/admin/cycles') {
+        // Allow more revision cycles for ONE task in the current revision. `extra` is the total allowance (not an increment).
+        admin(); const batch = String(body.batch_id || ''); const task = String(body.task_id || ''); const extra = Number(body.extra);
+        const am = activeManifest(batch); if (!am || am.status !== 'active') throw httpErr(409, `batch ${batch} is not active`);
+        if (!am.manifest.tasks.some((t) => t.id === task)) throw httpErr(400, `task ${task} is not in ${batch} revision ${am.manifest.revision}`);
+        if (!Number.isInteger(extra) || extra < 0 || extra > 50) throw httpErr(400, 'extra must be an integer 0..50');
+        setControl(`cycles:${batch}:${task}`, extra); audit('admin', 'allow-cycles', { batch, task, extra });
+        sweepBlockers(); for (const w of waiters) w();
+        return send(200, { ok: true, batch_id: batch, task_id: task, extra, note: 'the owning runner applies it on next contact' });
+      }
       if (req.method === 'POST' && p === '/v1/admin/start-batch') {
         admin();
         return send(200, startBatch(body));
@@ -611,6 +634,7 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
       approvals: db.prepare('SELECT id, role, execution_id, batch_id, task_id, method, summary, created_at, decision FROM approvals WHERE closed_at IS NULL AND (decision IS NULL OR delivered_at IS NULL) ORDER BY id DESC').all().map((a) => Object.assign(a, { summary: parseJson(a.summary, { note: 'unreadable summary' }) })),
       interrupts: Object.fromEntries(ROLES.map((r) => [r, getControl(`interrupt:${r}`, null)])),
       retries: Object.fromEntries(ROLES.map((r) => [r, getControl(`retry:${r}`, null)])),
+      cycle_allowances: cycleAllowances(),
       owner_gates: db.prepare("SELECT batch_id, json FROM manifests WHERE status='active'").all().flatMap((r) => pendingOwnerGates(JSON.parse(r.json), allMessages(r.batch_id))),
       messages: db.prepare('SELECT seq, json FROM messages ORDER BY seq DESC LIMIT 200').all().map((r) => Object.assign(JSON.parse(r.json), { seq: r.seq })),
       deliveries: db.prepare('SELECT d.* FROM deliveries d JOIN messages m ON m.id=d.message_id ORDER BY m.seq DESC LIMIT 600').all(),
