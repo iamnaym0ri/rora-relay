@@ -52,7 +52,7 @@ How each managed agent was reached:
 
 ## 4. Blocker #6 (message #47: imac-start, grouped owner checks)
 
-**Open, partly evidenced (reconciled 08:45Z, updated 09:15Z with #68 and #78; first against #65 and `docs/reports/main-batch4/ios/unit-1-native.md`, sha256 `dbf76e59…`).** The iMac agent wrote that #47 is "superseded by the new capability". That is true for the need for routine owner touches, but not for the checks themselves. WebDriverAgent working is not enough to close it.
+**Open, partly evidenced (reconciled 08:45Z, updated 10:10Z with #68, #78, #86 and #96; first against #65 and `docs/reports/main-batch4/ios/unit-1-native.md`, sha256 `dbf76e59…`).** The iMac agent wrote that #47 is "superseded by the new capability". That is true for the need for routine owner touches, but not for the checks themselves. WebDriverAgent working is not enough to close it.
 
 | #47 check | Native evidence (#65) | Disposition |
 |---|---|---|
@@ -61,12 +61,12 @@ How each managed agent was reached:
 | Caret | Sampled Search, Reader Edit/Reply and Aesthetic composer captures show the caret inside the field | **partial.** First-frame paint, multiline selection and IME unverified |
 | Background isolation | 33 inert siblings; one gap tap did not activate the background | **bounded only.** VoiceOver and universal tap/focus exclusion unverified |
 | Create keyboard | #68 (`2e6d1d46`, unit 2, section 12): first focus, address field, lower multiline, keyboard close/reopen, later user scroll; false keyboard-open classification (613 − 508 = 105) keeps a 34-point inset; document pans; Hub exposed behind the accessory. Server review #75 asks for one reporting correction (header painting is state-dependent, not settled) | **observed natively**; header painting open |
-| Messages swipes | iPhone: none yet. (Android #74 natively reproduced the wrong DMs ↔ Look Into direction; that is Android evidence only) | iPhone **not collected** |
-| Look Into | none yet | **not collected** |
-| Picker Cancel | none yet | **not collected** |
+| Messages swipes | #86 (`a22849a5`, unit 4): B4-07.1/07.2 direction failures (DMs left stays, right opens Look Into, and the reverse) and B4-07.3 missing page-back (edge swipe from Messages selects Look Into instead of returning to Verses) reproduced natively. Android #74 shows the same direction defect on Android | **observed natively** |
+| Look Into | #86: native toggle and vertical scroll (0 → 512); the DMs → Look Into round trip resets the list to 0 (B4-07.7); Verse303 row second tap leaves the dropdown open (B4-09.1). Work preview still a later unit | **observed natively** (work preview open) |
+| Picker Cancel | #96 (`0f5dcf68`, unit 5): Main DM Photo Library accepts two selections; Photo Library and Files both cancelled before import; no Send or camera | **observed natively** |
 | Share / Search | #78 (`71fab499`, unit 3): native Share scroll shows a persistent one-pixel image-coloured seam above the grip; recipient avatars are null because the backend hard-codes `profilePicture: null`; Search reveal/hide and the remove control's 76×40 oval (CSS specificity) observed natively. Search typing also in the capability proof | **observed natively** |
 
-- **Resolution.** It is resolved once every row has native evidence, or what is left is narrowed to one exact owner request for genuinely digitizer- or person-dependent behaviour.
-- **What's needed next.** No owner gesture is needed now. The remaining rows are the iMac's next native units (`imac-continue-after-source` started 08:41Z).
-- **Server follow-up.** The Aesthetic comments read failure is for the server's review of `315e8c8f` (`server-review-ios`, queued) to correlate. It is not evidence of denial or a backend regression.
+- **State at 10:10Z.** Every #47 group has native iPhone evidence except **Aesthetic Edit/Reply**. That item is blocked by a failed comments read (work3444, "Can't reach Rora", 08:31–08:33Z), not by anything only the owner can do. A Feed read also timed out during unit 5 (#96, cause not investigated). The server's reviews are asked to correlate both. Caret first-frame paint, multiline selection, IME and VoiceOver stay **explicitly unverified** in the ledger.
+- **Recommendation.** The owner-gesture request in #47 is now fully superseded by collected observations, not by the tool alone. The owner may resolve blocker #6 (`admin resolve 6`). Resolving retries nothing. The uncovered items stay open as ledger items, not as owner actions.
+- **Server follow-up.** The Aesthetic comments read failure is for the server's reviews of the iMac sources to correlate. It is not evidence of denial or a backend regression.
 - The blocked `imac-start` execution (`imac-mvan4mbw-sboyj`) is not retried: unit 1 continues in the `imac-continue` chain.
