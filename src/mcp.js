@@ -48,6 +48,8 @@ rl.on('line', async (line) => {
     if (m.method === 'tools/call') {
       const h = HANDLERS[m.params.name];
       if (!h) return fail(-32602, `unknown tool ${m.params.name}`);
+      // Re-read the config per call: a board move or token rotation reaches an MCP process Codex keeps running.
+      try { cfg = loadConfig(process.env.RELAY_CONFIG); cfgErr = null; } catch (e) { cfgErr = e.message; }
       if (!cfg) return reply({ isError: true, content: [{ type: 'text', text: `rora-relay not configured: ${cfgErr}` }] });
       try {
         const r = await h(cfg, m.params.arguments || {});

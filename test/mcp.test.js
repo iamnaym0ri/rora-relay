@@ -50,3 +50,19 @@ test('post while board is unreachable is queued durably, not lost', async () => 
   const pending = fs.readdirSync(path.join(T, 'state', 'outbox')).map((f) => JSON.parse(fs.readFileSync(path.join(T, 'state', 'outbox', f)))).filter((r) => r.state === 'pending');
   assert.strictEqual(pending.length, 1);
 });
+test('a running MCP process follows a config change (board moved) without a restart', async () => {
+  const cfgFile = path.join(T, 'config.json'); const good = JSON.parse(fs.readFileSync(cfgFile));
+  good.board_url = `http://127.0.0.1:${PORT}`; fs.writeFileSync(cfgFile, JSON.stringify(good));
+  const p = spawn(node, ['src/mcp.js'], { cwd: ROOT, env: Object.assign({}, process.env, { RELAY_CONFIG: cfgFile }) });
+  let buf = ''; const waiters = [];
+  p.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const o = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); waiters.shift()(o); } });
+  const call = (id, args) => new Promise((r) => { waiters.push(r); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'post_message', arguments: args } }) + '\n'); });
+  try {
+    fs.writeFileSync(cfgFile, JSON.stringify(Object.assign({}, good, { board_url: 'http://127.0.0.1:1' }))); // old address, now dead
+    const a = await call(1, Object.assign({}, post, { dedup_key: 'mcp-move-1' }));
+    assert.strictEqual(a.result.structuredContent.status, 'queued');
+    fs.writeFileSync(cfgFile, JSON.stringify(good)); // repointed while the process keeps running
+    const b = await call(2, Object.assign({}, post, { dedup_key: 'mcp-move-2' }));
+    assert.strictEqual(b.result.structuredContent.status, 'published');
+  } finally { p.kill(); }
+});
