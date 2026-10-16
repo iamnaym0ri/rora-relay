@@ -17,7 +17,7 @@ const { loadConfig, expand } = require(path.join(CTX, 'src', 'lib', 'client'));
 const argv = process.argv.slice(2);
 const opt = (k) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : undefined; };
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
-const git = (args, cwd) => execFileSync('git', ['-C', cwd, ...args], { maxBuffer: 64 * 1024 * 1024 });
+const git = (args, cwd) => execFileSync('git', ['-C', cwd, ...args], { maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 const out = (o) => console.log(JSON.stringify(o, null, 1));
 
 const cfg = loadConfig(opt('config'));
@@ -39,6 +39,18 @@ const wtState = (() => {
   } catch (e) { return { mapped: true, path: wt, error: e.message.split('\n')[0] }; }
 })();
 
+// Runner state, read-only: is it idle (no running/approval/completing/scheduled/retry work)?
+const runnerState = (() => {
+  const f = path.join(cfg.state_dir, 'runner.sqlite'); if (!fs.existsSync(f)) return { state_db: false };
+  try {
+    const { DatabaseSync } = require('node:sqlite'); const d = new DatabaseSync(f, { readOnly: true });
+    try {
+      const busy = d.prepare("SELECT id, batch_id, task_id, state FROM executions WHERE state IN ('running','awaiting_approval','completing','scheduled','retry_wait')").all();
+      return { idle: busy.length === 0, busy, main_b4_sessions: d.prepare("SELECT COUNT(*) n FROM sessions WHERE batch_id='MAIN-B4'").get().n };
+    } finally { d.close(); }
+  } catch (e) { return { error: e.message.split('\n')[0] }; }
+})();
+
 let installed = null;
 if (argv[0] === 'install') {
   if (!briefFile) { out({ ok: false, reason: 'relay config has no role_brief_file; add "role_brief_file": "~/.config/rora-relay/role-brief.md"' }); process.exit(1); }
@@ -57,7 +69,7 @@ const report = {
   role, context_commit: head, manifest_batch: `${manifest.batch_id} r${manifest.revision}`,
   role_brief: { file: briefFile, sha256: briefNow, expected: want, match: briefNow === want },
   checkpoint_file: { file: cpFile, exists: Boolean(cpFile && fs.existsSync(cpFile)), bytes: cpFile && fs.existsSync(cpFile) ? fs.statSync(cpFile).size : 0, imported_chars_max: 12000 },
-  worktree_rora: wtState, codex_transport: cfg.codex_transport || null, full_access: cfg.codex_full_access === true,
+  worktree_rora: wtState, codex_transport: cfg.codex_transport || null, full_access: cfg.codex_full_access === true, runner: runnerState,
 };
 if (installed) report.installed = installed;
 out(report);
