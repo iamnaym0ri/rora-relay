@@ -278,20 +278,61 @@ class Runner {
     }
   }
 
-  // Owner retry: reschedule ONE blocked execution with the same inputs (same semantic key). schedule() still
-  // re-checks eligibility (stale inputs -> superseded), pause/stop and the turn budget before anything starts.
+  // Owner retry of ONE blocked execution. Nothing new starts until the previous attempt is reconciled:
+  //  1. Codex: a turn still in progress is reattached (no second turn); one that the runner's own fresh server
+  //     cannot still be running is interrupted and settled first.
+  //  2. Board: if a valid handoff for this execution exists by now (posted late or by hand), it completes.
+  //  3. Otherwise it is rescheduled with the same inputs (same semantic key), and the previous attempt's outcome
+  //     and side-effect evidence go into the next prompt; check_go then refuses builds/installs until the agent
+  //     reports the verified current state (no blind replay of installs or uncertain mutations).
+  // schedule() still re-checks eligibility (stale inputs -> superseded), pause/stop and the turn budget.
   async applyOwnerRetry(executionId) {
     const e = this.exec(executionId); let ok = false; let note;
-    if (!e) note = 'no such execution on this runner';
-    else if (e.state !== 'blocked') note = `execution is ${e.state}, not blocked; nothing changed`;
-    else {
-      this.setExec(e.id, { state: 'scheduled', not_before: null, ended_at: null, detail: `owner retry after: ${(e.detail || 'blocked').slice(0, 200)}` });
-      await this.report(e.batch_id, e.task_id, 'scheduled', e.id, 'owner retry');
-      ok = true; note = 'rescheduled'; log(`owner retry: ${e.id} (${e.task_id}) rescheduled`);
+    const done = async () => {
+      await this.board.req('POST', '/v1/runner/retry-done', { execution_id: executionId, ok, note }).catch(() => {});
+      if (this.controls) this.controls.retry = null;
+      return { ok, note };
+    };
+    if (!e) { note = 'no such execution on this runner'; return done(); }
+    if (e.state !== 'blocked') { note = `execution is ${e.state}, not blocked; nothing changed`; return done(); }
+    let turn = null;
+    if (e.thread_id && e.attempt_id) {
+      if (!this.codex) { try { await this.connectCodex(); } catch (err) { this.lastError = `codex: ${err.message}`; } }
+      if (!this.codex) return { ok: false, note: 'codex not connected; retry request kept for the next loop' }; // not acknowledged: tried again
+      try {
+        await this.codex.resumeThread(e.thread_id, threadAccess(this.cfg)).catch(() => {});
+        turn = await this.codex.findExecutionTurn(e.thread_id, e.attempt_id);
+      } catch (err) { note = `could not read attempt ${e.attempt_id} from Codex (${err.message}); not rescheduled`; return done(); }
+      if (turn && turn.status === 'inProgress' && this.serverIsFresh) {
+        await this.codex.interrupt(e.thread_id, turn.id).catch(() => {});
+        turn = Object.assign({}, turn, { status: 'interrupted' });
+      }
+      if (turn && turn.status === 'inProgress') {
+        this.setExec(e.id, { state: 'running', turn_id: turn.id, ended_at: null, detail: 'owner retry: previous turn still in progress -> reattached' });
+        await this.report(e.batch_id, e.task_id, 'running', e.id, 'owner retry: reattached to the still-running turn');
+        ok = true; note = 'previous turn is still in progress: reattached, nothing new started'; log(`owner retry ${e.id}: ${note}`); return done();
+      }
     }
-    await this.board.req('POST', '/v1/runner/retry-done', { execution_id: executionId, ok, note }).catch(() => {});
-    if (this.controls) this.controls.retry = null;
-    return { ok, note };
+    let outs;
+    try { outs = (await this.board.req('GET', `/v1/messages?execution_id=${encodeURIComponent(e.id)}`)).messages.filter((x) => x.sender === this.role); }
+    catch (err) { return { ok: false, note: `board unreachable (${err.message}); retry request kept` }; }
+    const m = await this.manifestFor(e.batch_id, e.manifest_rev);
+    const task = m.tasks.find((t) => t.id === e.task_id);
+    const produced = task && outs.find((x) => task.produces.some((p) => p.type === x.type && (!p.satisfies || p.satisfies === x.satisfies)));
+    if (produced) {
+      this.setExec(e.id, { state: 'completed', ended_at: new Date().toISOString(), outcome_id: produced.id, detail: 'owner retry: a valid handoff already exists' });
+      await this.report(e.batch_id, e.task_id, 'completed', e.id, `${produced.type} ${produced.id}`);
+      ok = true; note = `a valid handoff (${produced.type} ${produced.id}) already exists: completed, nothing new started`; log(`owner retry ${e.id}: ${note}`); return done();
+    }
+    const items = turn && Array.isArray(turn.items) ? sideEffectItems(turn) : null;
+    const summary = (items || []).slice(0, 8).map((i) => `${i.type}${i.command ? `: ${String(i.command).slice(0, 120)}` : i.changes ? `: ${Object.keys(i.changes).slice(0, 3).join(', ')}` : i.tool ? `: ${i.tool}` : ''}`);
+    this.kv(`retry_context:${e.id}`, { previous_attempt: e.attempt_id || null, previous_status: turn ? turn.status : (e.attempt_id ? 'no Codex turn found' : 'never started'),
+      previous_detail: (e.detail || '').slice(0, 300), side_effects: e.attempt_id ? (items ? items.length : 'unknown') : 0, side_effect_summary: summary, requested_at: new Date().toISOString() });
+    this.setExec(e.id, { state: 'scheduled', not_before: null, ended_at: null, detail: `owner retry after: ${(e.detail || 'blocked').slice(0, 200)}` });
+    await this.report(e.batch_id, e.task_id, 'scheduled', e.id, 'owner retry');
+    ok = true; note = `rescheduled with the previous attempt's evidence (side-effect items: ${e.attempt_id ? (items ? items.length : 'unknown') : 0})`;
+    log(`owner retry ${e.id} (${e.task_id}): ${note}`);
+    return done();
   }
 
   async markAwaitingApproval(a, what, reqId) {
@@ -388,6 +429,8 @@ class Runner {
       const m = await this.manifestFor(active.batch_id, active.manifest_rev);
       if (Date.now() - Date.parse(active.started_at) > m.budgets.turn_timeout_minutes * 60000)
         await this.blocker(`timeout:${active.id}`, active.batch_id, `${active.task_id} exceeded its ${m.budgets.turn_timeout_minutes}-minute budget and is still running.`, 'Check the turn in Codex; interrupt it there if it is stuck. The runner does not kill work mid-step.');
+      if (Date.now() - Date.parse(active.started_at) > 2 * m.budgets.turn_timeout_minutes * 60000)
+        await this.blocker(`stalled:${active.id}`, active.batch_id, `${active.task_id} has been running for over ${2 * m.budgets.turn_timeout_minutes} minutes (twice its budget).`, 'Check the turn in Codex (relay watch); interrupt it there if it is stuck. The runner never kills work mid-step.');
     }
     if (active && active.state === 'completing') { await this.finishTurn(active, { status: 'completed', id: active.turn_id, items: [] }); }
 
@@ -482,7 +525,7 @@ class Runner {
       if (!fs.existsSync(bfile)) fs.writeFileSync(bfile, m.brief.text);
       batchBrief = { title: m.brief.title, sha256: m.brief.sha256, file: bfile, text: !sess.checkpoint_imported || m.brief.text.length <= 24000 ? m.brief.text : null };
     }
-    const text = buildPrompt({ role: this.role, m, ev, ex, attemptId, git, brief: batchBrief, roleDef,
+    const text = buildPrompt({ role: this.role, m, ev, ex, attemptId, git, brief: batchBrief, roleDef, retry: this.kv(`retry_context:${ex.id}`) || null,
       context: allMsgs.filter((x) => x.seq > lastSeen && x.sender !== this.role).slice(-15),
       checkpoint: !sess.checkpoint_imported && this.cfg.checkpoint_file && fs.existsSync(expand(this.cfg.checkpoint_file)) ? fs.readFileSync(expand(this.cfg.checkpoint_file), 'utf8') : null });
     // Last check right before the side effect of starting a turn (connecting/creating the thread can take a while).
@@ -545,7 +588,7 @@ function gitState(wt) {
   return { worktree: wt, branch: g('rev-parse', '--abbrev-ref', 'HEAD'), head: g('rev-parse', 'HEAD'), dirty_files: status === null ? null : status.split('\n').filter(Boolean).length };
 }
 
-function buildPrompt({ role, m, ev, ex, attemptId, git, context, checkpoint, brief, roleDef }) {
+function buildPrompt({ role, m, ev, ex, attemptId, git, context, checkpoint, brief, roleDef, retry }) {
   const t = ev.task;
   const inputs = ev.inputs.map(({ req, msg }) => [
     `- ${req.satisfies}: ${msg.type} from ${msg.sender} (message ${msg.id}, #${msg.seq})`,
@@ -564,7 +607,10 @@ EXCLUSIONS: ${(m.exclusions || []).join(' | ')}
 ${checkpoint ? `\nCONTEXT CHECKPOINT FROM YOUR PREVIOUS SESSION (verify against the working tree before relying on it):\n${checkpoint.slice(0, 12000)}\n` : ''}
 TASK ${t.id} (capability: ${t.capability})
 ${t.instructions}
-
+${retry ? `
+OWNER RETRY OF THIS TASK: the previous attempt ${retry.previous_attempt || '(none)'} ended "${retry.previous_status}" (${retry.previous_detail || 'blocked'}); side-effect items recorded: ${retry.side_effects}${retry.side_effect_summary && retry.side_effect_summary.length ? `\n${retry.side_effect_summary.map((x) => `  - ${x}`).join('\n')}` : ''}.
+Before ANY build, install, push or other mutation, inspect the actual current state (remote branches and commits, the device's installed build and app data, this execution's board messages) and do only what is still missing. Never repeat an installation, deployment or uncertain mutation that the current state shows already happened or that you cannot verify; publish "blocked" with that evidence instead. check_go for builds/installs requires state_verified (what you found).
+` : ''}
 VALIDATED INPUTS (use these exact references; fetch the commit from the remote, never assume a local path):
 ${inputs}
 

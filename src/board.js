@@ -59,8 +59,8 @@ function openDb(file) {
       execution_id TEXT NOT NULL, batch_id TEXT, task_id TEXT, method TEXT NOT NULL, summary TEXT NOT NULL,
       created_at TEXT NOT NULL, decision TEXT, decided_at TEXT, delivered_at TEXT, closed_at TEXT, closed_reason TEXT);
     CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT);
-    CREATE TABLE IF NOT EXISTS notifications (key TEXT PRIMARY KEY, kind TEXT NOT NULL, batch_id TEXT, title TEXT NOT NULL, text TEXT NOT NULL,
-      blocker_id INTEGER, created_at TEXT NOT NULL, sent_at TEXT, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT);
+    CREATE TABLE IF NOT EXISTS notifications (key TEXT PRIMARY KEY, kind TEXT NOT NULL, alarm INTEGER NOT NULL, batch_id TEXT, title TEXT NOT NULL,
+      short TEXT NOT NULL, full TEXT NOT NULL, ref TEXT, blocker_id INTEGER, created_at TEXT NOT NULL, sent_at TEXT, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT);
   `);
   return db;
 }
@@ -124,26 +124,34 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
     else db.prepare('INSERT INTO blockers(key,batch_id,role,text,required_action,created_at) VALUES (?,?,?,?,?,?)').run(key, batch_id ?? null, role, text, required_action, now());
     const row = db.prepare('SELECT id, created_at FROM blockers WHERE key=?').get(key);
     const task = taskRef(batch_id, text);
-    notify({ key: `blocker:${row.id}:${row.created_at}`, kind: 'blocker', batch_id, blockerId: row.id,
-      short: `${batch_id || 'relay'}: action needed, blocker #${row.id} (${role}${task ? `, task ${task}` : ''}, ${key.split(':')[1] || 'blocker'})`,
-      full: `[rora-relay] ${role} blocked: ${text}\nAction: ${required_action}` });
+    const sub = key.startsWith('msg:') ? 'agent reported blocked' : (key.split(':')[1] || 'blocker');
+    // A turn running past its budget is a notice on the dashboard, not an alarm; twice the budget raises "stalled", which is.
+    notify({ key: `blocker:${row.id}:${row.created_at}`, kind: sub === 'timeout' ? 'notice' : 'blocker', batch_id, blockerId: row.id,
+      short: `${batch_id || 'relay'}: action needed, blocker #${row.id} (${role}${task ? `, task ${task}` : ''}, ${sub})`,
+      full: `${role} blocked${task ? ` in ${task}` : ''}: ${text}\nAction: ${required_action}` });
     return { id: row.id, duplicate: false };
   }
 
-  // Owner alerts: one per key, ever (stored before sending, so restarts and re-evaluation never repeat one).
-  // Minimal detail by default: references only, no task text, so a third-party relay never carries task content.
-  function notify({ key, kind, batch_id, short, full, blockerId }) {
-    if (!webhook || db.prepare('SELECT 1 FROM notifications WHERE key=?').get(key)) return;
-    const text = `${N.detail === 'full' ? full : short}${N.dashboardUrl ? `\nOpen the dashboard: ${N.dashboardUrl}` : ''}`;
+  // Owner attention events. Every event is recorded once per key (before anything is sent, so restarts and repeated
+  // evaluation never repeat one) and served to the owner's notifier through GET /v1/owner/attention. Kinds:
+  //   blocker (actionable) | decision (owner gate waiting, e.g. Backend live) | delivered (batch complete) | approval
+  //   are alarms; notice (a turn past its budget, still running) is not.
+  // The optional webhook gets alarms only, with minimal detail by default (refs and a dashboard link, no task text).
+  const ALARM_KINDS = new Set(['blocker', 'decision', 'delivered', 'approval']);
+  function notify({ key, kind, batch_id, short, full, blockerId, ref }) {
+    if (db.prepare('SELECT 1 FROM notifications WHERE key=?').get(key)) return;
     const title = `rora-relay ${kind}${batch_id ? ` ${batch_id}` : ''}`.replace(/[^\x20-\x7e]/g, '?');
-    db.prepare('INSERT INTO notifications(key,kind,batch_id,title,text,blocker_id,created_at) VALUES (?,?,?,?,?,?,?)').run(key, kind, batch_id ?? null, title, text, blockerId ?? null, now());
-    deliver(key);
+    db.prepare('INSERT INTO notifications(key,kind,alarm,batch_id,title,short,full,ref,blocker_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(key, kind, ALARM_KINDS.has(kind) ? 1 : 0, batch_id ?? null, title, short, full, ref ? JSON.stringify(ref) : null, blockerId ?? null, now());
+    for (const w of waiters) w();
+    if (webhook && ALARM_KINDS.has(kind)) deliver(key);
   }
   function deliver(key) {
     const n = db.prepare('SELECT * FROM notifications WHERE key=? AND sent_at IS NULL').get(key); if (!n) return Promise.resolve();
     db.prepare('UPDATE notifications SET attempts=attempts+1 WHERE key=?').run(key);
     const headers = { Title: n.title }; if (N.dashboardUrl) headers.Click = N.dashboardUrl;
-    return Promise.resolve().then(() => N.fetch(webhook, { method: 'POST', body: n.text, headers }))
+    const body = `${N.detail === 'full' ? n.full : n.short}${N.dashboardUrl ? `\nOpen the dashboard: ${N.dashboardUrl}` : ''}`;
+    return Promise.resolve().then(() => N.fetch(webhook, { method: 'POST', body, headers }))
       .then((r) => {
         if (r && r.ok === false) throw new Error(`HTTP ${r.status}`);
         db.prepare('UPDATE notifications SET sent_at=?, last_error=NULL WHERE key=?').run(now(), key);
@@ -151,10 +159,33 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
       })
       .catch((e) => { db.prepare('UPDATE notifications SET last_error=? WHERE key=?').run(String(e.message).slice(0, 200), key); }); // dashboard remains the source of truth
   }
-  // Retry undelivered alerts (bounded: at most 20 attempts, within 24 h).
+  // Retry undelivered webhook alerts (bounded: at most 20 attempts, within 24 h).
   function retryNotifications() {
+    if (!webhook) return Promise.resolve([]);
     const since = new Date(Date.now() - 24 * 3600e3).toISOString();
-    return Promise.all(db.prepare('SELECT key FROM notifications WHERE sent_at IS NULL AND attempts < 20 AND created_at > ?').all(since).map((r) => deliver(r.key)));
+    return Promise.all(db.prepare('SELECT key FROM notifications WHERE alarm=1 AND sent_at IS NULL AND attempts < 20 AND created_at > ?').all(since).map((r) => deliver(r.key)));
+  }
+  // Is an attention event still actionable? (blocker unresolved, gate still pending, approval undecided; delivery stays open
+  // until the owner acknowledges it on the notifier.) Used by the notifier to stop alarming for things handled elsewhere.
+  function attentionOpen(n, gateCache) {
+    if (n.kind === 'blocker' || n.kind === 'notice') { const b = db.prepare('SELECT resolved_at, created_at FROM blockers WHERE id=?').get(n.blocker_id); return Boolean(b && !b.resolved_at && n.key.endsWith(`:${b.created_at}`)); }
+    if (n.kind === 'approval') { const a = db.prepare('SELECT decision, closed_at FROM approvals WHERE id=?').get(Number(n.key.split(':')[1])); return Boolean(a && !a.decision && !a.closed_at); }
+    if (n.kind === 'decision') {
+      const r = JSON.parse(n.ref || '{}'); const am = activeManifest(r.batch_id);
+      if (!am || am.status !== 'active' || am.manifest.revision !== r.revision) return false;
+      if (!gateCache.has(r.batch_id)) gateCache.set(r.batch_id, pendingOwnerGates(am.manifest, allMessages(r.batch_id)));
+      return gateCache.get(r.batch_id).some((g) => g.satisfies === r.satisfies && g.commit === r.commit);
+    }
+    return true;
+  }
+  function attentionFeed(after) {
+    const cols = 'rowid AS seq, key, kind, alarm, batch_id, title, short, full, blocker_id, created_at, ref';
+    const gateCache = new Map();
+    const items = db.prepare(`SELECT ${cols} FROM notifications WHERE rowid > ? ORDER BY rowid LIMIT 200`).all(after)
+      .map((n) => Object.assign(n, { alarm: Boolean(n.alarm), open: attentionOpen(n, gateCache), ref: undefined }));
+    const since = new Date(Date.now() - 7 * 864e5).toISOString();
+    const open = db.prepare(`SELECT ${cols} FROM notifications WHERE alarm=1 AND created_at > ? ORDER BY rowid DESC LIMIT 300`).all(since).filter((n) => attentionOpen(n, gateCache)).map((n) => n.key);
+    return { items, open, dashboard_url: N.dashboardUrl, server_time: now() };
   }
   // A task id at the start of a blocker text, if it is one of the batch's tasks (references only, never free text).
   function taskRef(batch, text) {
@@ -162,10 +193,11 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
     return am && m && am.manifest.tasks.some((t) => t.id === m[1]) ? m[1] : null;
   }
   function notifyOwnerGates(batch) {
-    const am = activeManifest(batch); if (!webhook || !am || am.status !== 'active') return;
+    const am = activeManifest(batch); if (!am || am.status !== 'active') return;
     for (const g of pendingOwnerGates(am.manifest, allMessages(batch))) {
       notify({ key: `gate:${batch}:${am.manifest.revision}:${g.satisfies}:${g.commit}`, kind: 'decision', batch_id: batch,
-        short: `${batch}: owner decision needed, ${g.satisfies} for ${g.commit.slice(0, 12)}`, full: `[rora-relay] ${batch}: ${g.prompt} (${g.commit})` });
+        ref: { batch_id: batch, revision: am.manifest.revision, satisfies: g.satisfies, commit: g.commit },
+        short: `${batch}: owner decision needed, ${g.satisfies} for ${g.commit.slice(0, 12)}`, full: `${batch}: decision needed. ${g.prompt} Combined commit ${g.commit}.` });
     }
   }
 
@@ -177,7 +209,7 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
       db.prepare("UPDATE manifests SET status='complete', completed_at=? WHERE batch_id=? AND revision=?").run(now(), batch, am.manifest.revision);
       audit('board', 'batch-complete', { batch, revision: am.manifest.revision });
       notify({ key: `complete:${batch}:${am.manifest.revision}`, kind: 'delivered', batch_id: batch,
-        short: `${batch}: batch complete (revision ${am.manifest.revision}); the final report is on the board`, full: `[rora-relay] ${batch} revision ${am.manifest.revision} is complete; read the final report on the board.` });
+        short: `${batch}: batch complete (revision ${am.manifest.revision}); the final report is on the board`, full: `${batch} revision ${am.manifest.revision} is complete: the final report is on the board. Recheck the installed apps when convenient.` });
     }
   }
 
@@ -277,6 +309,17 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
         }
         return send(200, { messages: msgs, controls: isAgent ? controlsFor(role) : undefined });
       }
+      if (req.method === 'GET' && p === '/v1/owner/attention') {
+        // Read-only owner-attention feed for the owner's notifier (any enrolled identity; never counted as runner contact).
+        const after = Math.max(0, Number(url.searchParams.get('after') || 0));
+        const wait = Math.min(Number(url.searchParams.get('wait') || 0), 55);
+        let feed = attentionFeed(after);
+        if (!feed.items.length && wait > 0) {
+          await new Promise((resolve) => { const done = () => { clearTimeout(t); waiters.delete(done); resolve(); }; const t = setTimeout(done, wait * 1000); waiters.add(done); req.on('close', done); });
+          feed = attentionFeed(after);
+        }
+        return send(200, feed);
+      }
       const ackM = /^\/v1\/messages\/([0-9a-f-]{36})\/ack$/i.exec(p);
       if (req.method === 'POST' && ackM) {
         if (!isAgent) throw httpErr(403, 'acks are per agent');
@@ -338,7 +381,7 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
         const row = db.prepare('SELECT id FROM approvals WHERE request_key=?').get(key);
         notify({ key: `approval:${row.id}`, kind: 'approval', batch_id: body.batch_id || null,
           short: `${body.batch_id || 'relay'}: approval needed #${row.id} (${role}${body.task_id ? `, task ${String(body.task_id).slice(0, 80)}` : ''})`,
-          full: `[rora-relay] ${role} needs approval: ${String(body.method)} ${sum.slice(0, 300)}` });
+          full: `${role} needs approval: ${String(body.method)} ${sum.slice(0, 300)}` });
         for (const w of waiters) w();
         return send(200, { id: row.id });
       }

@@ -11,8 +11,12 @@ function localExecution(cfg, executionId) {
   const f = path.join(cfg.state_dir, 'runner.sqlite');
   if (!fs.existsSync(f)) return null;
   const db = new DatabaseSync(f, { readOnly: true });
-  try { return db.prepare('SELECT batch_id, manifest_rev, task_id, trigger_id FROM executions WHERE id=?').get(executionId) || null; }
-  finally { db.close(); }
+  try {
+    const ex = db.prepare('SELECT batch_id, manifest_rev, task_id, trigger_id FROM executions WHERE id=?').get(executionId) || null;
+    const rc = ex && db.prepare('SELECT v FROM kv WHERE k=?').get(`retry_context:${executionId}`);
+    if (ex) ex.retry = rc ? JSON.parse(rc.v) : null;
+    return ex;
+  } finally { db.close(); }
 }
 
 async function postMessage(cfg, a) {
@@ -61,6 +65,9 @@ async function checkGo(cfg, a) {
     const task = m.tasks.find((t) => t.id === ex.task_id);
     const allowed = (task && task.allowed_side_effects) || [];
     if (!allowed.includes(action)) return { go: false, reason: `action "${action}" is not in task ${ex.task_id}.allowed_side_effects ${JSON.stringify(allowed)}` };
+    // Owner retry after a previous attempt that may have had side effects: no blind replay of a build/install.
+    if (ex.retry && ex.retry.side_effects !== 0 && String(a.state_verified || '').trim().length < 20)
+      return { go: false, reason: `owner retry of an attempt with ${ex.retry.side_effects} recorded side-effect item(s): inspect the actual current state first (device installed build and app data, remote commits), then call check_go again with state_verified describing what you found; skip anything already done` };
   } else return { go: false, reason: 'pass the execution_id from your prompt so the action can be checked against the task' };
   return { go: true, reason: 'not paused, batch active, action allowed for this task' };
 }

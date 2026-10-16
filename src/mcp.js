@@ -27,7 +27,7 @@ const TOOLS = [
   { name: 'acknowledge_message', description: 'Record receipt/processing of a message. Not evidence of task success.', inputSchema: S({ message_id: str('uuid'), stage: { type: 'string', enum: ['received', 'processed'] }, note: str('optional') }, ['message_id']) },
   { name: 'set_task_status', description: 'Report task progress for the owner dashboard (informational; does not schedule or complete work).',
     inputSchema: S({ state: { type: 'string', enum: TASK_STATES }, execution_id: str('from your prompt'), batch_id: str('optional'), task_id: str('optional'), detail: str('short detail') }, ['state']) },
-  { name: 'check_go', description: 'Call immediately before any build/install/deploy side effect. Stop if go=false.', inputSchema: S({ action: str('e.g. android-build, android-install, ios-build, ios-install'), execution_id: str('from your prompt') }, ['action', 'execution_id']) },
+  { name: 'check_go', description: 'Call immediately before any build/install/deploy side effect. Stop if go=false.', inputSchema: S({ action: str('e.g. android-build, android-install, ios-build, ios-install'), execution_id: str('from your prompt'), state_verified: str('only on an owner retry: what you verified about the current state before this side effect') }, ['action', 'execution_id']) },
 ];
 const HANDLERS = { post_message: ops.postMessage, read_inbox: ops.readInbox, acknowledge_message: ops.acknowledge, set_task_status: ops.setTaskStatus, check_go: ops.checkGo };
 

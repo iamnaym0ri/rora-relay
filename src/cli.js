@@ -160,7 +160,7 @@ async function main() {
   if (cmd === 'post') return print(await ops.postMessage(cfg, JSON.parse(fs.readFileSync(opt('json'), 'utf8'))));
   if (cmd === 'inbox') return print(await ops.readInbox(cfg, { after: Number(opt('after') || 0), limit: Number(opt('limit') || 30) }));
   if (cmd === 'ack') return print(await ops.acknowledge(cfg, { message_id: pos[1], stage: pos[2] || 'received' }));
-  if (cmd === 'check-go') { const r = await ops.checkGo(cfg, { action: pos[1], execution_id: opt('exec') }); print(r); process.exitCode = r.go ? 0 : 3; return; }
+  if (cmd === 'check-go') { const r = await ops.checkGo(cfg, { action: pos[1], execution_id: opt('exec'), state_verified: opt('state-verified') }); print(r); process.exitCode = r.go ? 0 : 3; return; }
   const lines = fs.readFileSync(__filename, 'utf8').split('\n').slice(2);
   console.error(lines.slice(0, lines.findIndex((l) => !l.startsWith('//'))).join('\n').replace(/^\/\/ ?/gm, ''));
   process.exitCode = 2;
