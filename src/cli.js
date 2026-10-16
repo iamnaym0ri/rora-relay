@@ -12,7 +12,7 @@
 //    relay admin status | pause [global|server|android|imac] | resume [...] | stop-batch <id>
 //    relay admin start-batch <BATCH-ID> <brief.md>      post a brief; all three agents start their part
 //    relay admin confirm-gate <BATCH-ID> backend-live   after YOU deployed the combined commit (or no deploy needed)
-//    relay admin approve <approval-id> accept|decline|cancel | interrupt <role>
+//    relay admin approve <approval-id> accept|decline|cancel | interrupt <role> | retry <role> <execution-id>
 //    relay admin register-manifest <file.json> | resolve <blocker-id> | request <batch> <rev> <satisfies> <recipient> [text]
 process.removeAllListeners('warning');
 const fs = require('node:fs');
@@ -138,6 +138,10 @@ async function main() {
       return print(await a.req('POST', `/v1/admin/approvals/${pos[2]}`, { decision: pos[3] }));
     }
     if (sub === 'interrupt') return print(await a.req('POST', '/v1/admin/interrupt', { role: pos[2] }));
+    if (sub === 'retry') { // relay admin retry <role> <execution-id>   re-run one blocked task with the same inputs
+      if (!pos[2] || !pos[3]) throw new Error('usage: relay admin retry <server|android|imac> <execution-id>');
+      return print(await a.req('POST', '/v1/admin/retry', { role: pos[2], execution_id: pos[3] }));
+    }
     if (sub === 'confirm-gate') { // relay admin confirm-gate <BATCH-ID> <satisfies>   (e.g. backend-live)
       const st = await a.req('GET', '/v1/status');
       const g = st.owner_gates.find((x) => x.batch_id === pos[2] && x.satisfies === pos[3]);

@@ -109,10 +109,29 @@ class Runner {
   async report(batch, task, state, execution_id, detail) {
     const k = `status:${batch}:${task}`; const v = `${state}|${execution_id || ''}|${detail || ''}`;
     if (this.kv(k) === v) return; // keep routine waiting quiet
-    try { await this.board.taskStatus({ batch_id: batch, task_id: task, state, execution_id, detail }); this.kv(k, v); } catch {}
+    const q = this.kv('pending_status') || {};
+    try { await this.board.taskStatus({ batch_id: batch, task_id: task, state, execution_id, detail }); this.kv(k, v); if (q[k]) { delete q[k]; this.kv('pending_status', q); } }
+    catch { q[k] = { batch, task, state, execution_id: execution_id || null, detail: detail || null, v }; this.kv('pending_status', q); } // latest per task; retried by flushPending
   }
   async blocker(key, batch, text, required_action) {
-    try { await this.board.blocker({ key, batch_id: batch, text, required_action }); } catch (e) { this.lastError = `blocker not delivered: ${e.message}`; }
+    try { await this.board.blocker({ key, batch_id: batch, text, required_action }); }
+    catch (e) { // keep it: a lost blocker is a lost owner alert. The board deduplicates by key, so a retry is safe.
+      this.lastError = `blocker not delivered yet: ${e.message}`;
+      const q = this.kv('pending_blockers') || {}; q[key] = { key, batch, text, required_action }; this.kv('pending_blockers', q);
+    }
+  }
+  // Deliver blockers and task statuses that could not reach the board when they happened (e.g. a brief board outage).
+  async flushPending() {
+    const qb = this.kv('pending_blockers') || {};
+    for (const [k, b] of Object.entries(qb)) {
+      try { await this.board.blocker({ key: b.key, batch_id: b.batch, text: b.text, required_action: b.required_action }); delete qb[k]; } catch { break; }
+    }
+    this.kv('pending_blockers', qb);
+    const qs = this.kv('pending_status') || {};
+    for (const [k, s] of Object.entries(qs)) {
+      try { await this.board.taskStatus({ batch_id: s.batch, task_id: s.task, state: s.state, execution_id: s.execution_id, detail: s.detail }); this.kv(k, s.v); delete qs[k]; } catch { break; }
+    }
+    this.kv('pending_status', qs);
   }
 
   async manifestFor(batch, rev) {
@@ -231,7 +250,9 @@ class Runner {
 
   // Apply owner decisions and owner interrupts received with controls.
   async applyOwnerActions() {
-    const c = this.controls; if (!c || !this.codex) return;
+    const c = this.controls; if (!c) return;
+    if (c.retry && c.retry.execution_id) await this.applyOwnerRetry(c.retry.execution_id);
+    if (!this.codex) return;
     for (const d of c.approvals || []) {
       // Match by board id within THIS connection generation only; anything else is stale and must not be answered.
       const local = this.db.prepare("SELECT * FROM approvals WHERE board_id=? AND state='pending'").get(d.id);
@@ -257,6 +278,22 @@ class Runner {
     }
   }
 
+  // Owner retry: reschedule ONE blocked execution with the same inputs (same semantic key). schedule() still
+  // re-checks eligibility (stale inputs -> superseded), pause/stop and the turn budget before anything starts.
+  async applyOwnerRetry(executionId) {
+    const e = this.exec(executionId); let ok = false; let note;
+    if (!e) note = 'no such execution on this runner';
+    else if (e.state !== 'blocked') note = `execution is ${e.state}, not blocked; nothing changed`;
+    else {
+      this.setExec(e.id, { state: 'scheduled', not_before: null, ended_at: null, detail: `owner retry after: ${(e.detail || 'blocked').slice(0, 200)}` });
+      await this.report(e.batch_id, e.task_id, 'scheduled', e.id, 'owner retry');
+      ok = true; note = 'rescheduled'; log(`owner retry: ${e.id} (${e.task_id}) rescheduled`);
+    }
+    await this.board.req('POST', '/v1/runner/retry-done', { execution_id: executionId, ok, note }).catch(() => {});
+    if (this.controls) this.controls.retry = null;
+    return { ok, note };
+  }
+
   async markAwaitingApproval(a, what, reqId) {
     const cur = this.exec(a.id);
     if (!cur || !['running', 'awaiting_approval'].includes(cur.state)) return;
@@ -276,7 +313,7 @@ class Runner {
       let turn = null;
       try { await this.codex.resumeThread(e.thread_id, threadAccess(this.cfg)).catch(() => {}); turn = await this.codex.findExecutionTurn(e.thread_id, e.attempt_id); }
       catch (err) { this.setExec(e.id, { state: 'blocked', detail: `reconcile failed: ${err.message}` });
-        await this.blocker(`reconcile:${e.id}`, e.batch_id, `Could not determine the outcome of ${e.task_id} (${e.id}) after a restart.`, 'Inspect the Codex thread, then post the outcome or resolve this blocker to allow a fresh scheduling decision.'); continue; }
+        await this.blocker(`reconcile:${e.id}`, e.batch_id, `Could not determine the outcome of ${e.task_id} (${e.id}) after a restart.`, `Inspect the Codex thread, then post the outcome; or fix the cause and run "relay admin retry ${this.role} ${e.id}" to run it again with the same inputs.`); continue; }
       if (!turn) { this.setExec(e.id, { state: 'scheduled', detail: 'recovered: Codex has no turn for this attempt, safe to dispatch' }); log(`reconcile ${e.id}: no turn found -> rescheduled`); continue; }
       if (turn.status === 'inProgress' && this.serverIsFresh) {
         // The app-server that ran this turn died with the previous runner, so it cannot still be running; settle it as interrupted.
@@ -320,7 +357,7 @@ class Runner {
       } else {
         this.setExec(e.id, { state: 'blocked', ended_at: new Date().toISOString(), detail: blocked ? 'agent reported blocked' : 'turn ended without publishing a valid handoff' });
         await this.report(e.batch_id, e.task_id, 'blocked', e.id, blocked ? 'agent reported blocked' : 'no valid handoff published');
-        if (!blocked) await this.blocker(`nohandoff:${e.id}`, e.batch_id, `${e.task_id}: the Codex turn finished but published no ${task.produces.map((p) => p.type).join('/')} handoff.`, 'Read the turn in Codex; post the correct handoff manually or stop the batch.');
+        if (!blocked) await this.blocker(`nohandoff:${e.id}`, e.batch_id, `${e.task_id}: the Codex turn finished but published no ${task.produces.map((p) => p.type).join('/')} handoff.`, `Read the turn in Codex; post the correct handoff manually, run "relay admin retry ${this.role} ${e.id}" to run it again, or stop the batch.`);
       }
       return;
     }
@@ -336,7 +373,7 @@ class Runner {
       this.setExec(e.id, { state: 'blocked', ended_at: new Date().toISOString(), detail: `${turn.status}: ${errMsg}; side-effect items: ${effects.length}` });
       await this.report(e.batch_id, e.task_id, 'blocked', e.id, `${turn.status}${effects.length ? ' after side effects' : ''}`);
       await this.blocker(`failed:${e.id}`, e.batch_id, `${e.task_id} ${turn.status} (${errMsg.slice(0, 200)})${ownerStopped ? '; interrupted by the owner, not retried' : effectsUnknown ? '; could not read what the turn did, not retried automatically' : effects.length ? ` after ${effects.length} side-effect item(s); not retried automatically` : '; retry budget exhausted'}.`,
-        'Inspect the Codex thread and working tree, then post the correct outcome or resolve this blocker after fixing the cause.');
+        `Inspect the Codex thread and working tree, then post the correct outcome; or fix the cause and run "relay admin retry ${this.role} ${e.id}".`);
     }
   }
 
@@ -487,6 +524,7 @@ class Runner {
       try {
         await flushOutbox(this.cfg, this.board).catch(() => {});
         await this.pollOnce(this.activeExec() ? Math.min(wait, 5) : wait);
+        await this.flushPending();
         await this.heartbeat();
         await this.applyOwnerActions();
         if (!this.codex) { try { await this.connectCodex(); await this.reconcile(); } catch (e) { this.lastError = `codex: ${e.message}`; } }
