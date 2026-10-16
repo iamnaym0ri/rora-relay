@@ -236,3 +236,28 @@ test('runner: an owner cycle allowance lets the next cycle of a capped task be s
   const ex = g.r.db.prepare("SELECT manifest_rev, state FROM executions WHERE task_id='release' AND id<>'x1'").all();
   assert.deepStrictEqual(ex.map((r) => ({ ...r })), [{ manifest_rev: 1, state: 'scheduled' }], 'next cycle scheduled in revision 1 (dispatch held by the pause)');
 });
+
+test('board: an approval/timeout notice is never cleared by a heartbeat older than the notice (iMac e2e regression)', async () => {
+  const b = await startBoard();
+  try {
+    await b.req('admin', 'POST', '/v1/admin/manifest', manifest);
+    await b.req('server', 'POST', '/v1/runner/heartbeat', { state: { active: { execution_id: 's1', state: 'running' } } }); // sent before the wait
+    await new Promise((r) => setTimeout(r, 5));
+    await b.req('server', 'POST', '/v1/blockers', { key: 'approval:s1:a1', batch_id: 'T-H', text: 'Codex is waiting for approval in task assemble', required_action: 'answer' });
+    b.board.sweepBlockers();
+    assert.strictEqual(b.blocker('server:approval:s1:a1').resolved_at, null, 'old heartbeat: no conclusion');
+    await b.req('server', 'POST', '/v1/runner/heartbeat', { state: { active: { execution_id: 's1', state: 'awaiting_approval' } } });
+    assert.strictEqual(b.blocker('server:approval:s1:a1').resolved_at, null, 'still waiting: stays');
+    await b.req('server', 'POST', '/v1/runner/heartbeat', { state: { active: { execution_id: 's1', state: 'running' } } });
+    assert.strictEqual(b.blocker('server:approval:s1:a1').resolved_reason, 'auto: server is no longer waiting for approval in s1');
+  } finally { b.close(); }
+});
+
+test('runner: a recovered error stops being reported after a few minutes', async () => {
+  const g = rig(); g.board.up = true;
+  g.r.lastError = 'fetch failed';
+  await g.r.heartbeat(true); assert.strictEqual(g.board.lastHeartbeat.last_error, 'fetch failed');
+  g.r.lastErrorAt = Date.now() - 6 * 60e3; g.r.lastHeartbeat = 0;
+  await g.r.heartbeat(true); assert.strictEqual(g.board.lastHeartbeat.last_error, null);
+  assert.ok(g.board.lastHeartbeat.last_error_at, 'the time of the last error is still reported');
+});

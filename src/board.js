@@ -162,10 +162,13 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
     const task = b && b.batch_id ? taskRef(b.batch_id, String(b.text).replace(/^Could not determine the outcome of /, '')) : null;
     return task ? { batch_id: b.batch_id, task_id: task } : null;
   }
-  function runnerActive(role) {
+  // The runner's reported work, only if it was reported AFTER `since` (the blocker's creation) and recently: an earlier
+  // heartbeat (e.g. sent just before a turn started waiting for approval) says nothing about the blocker.
+  function runnerActive(role, since) {
     const r = db.prepare('SELECT last_contact, state FROM runners WHERE role=?').get(role);
-    if (!r || Date.now() - Date.parse(r.last_contact) > RUNNER_FRESH_MS) return { fresh: false };
+    if (!r) return { fresh: false };
     const st = parseJson(r.state || '{}', {});
+    if (!st._received_at || !(st._received_at > since) || Date.now() - Date.parse(st._received_at) > RUNNER_FRESH_MS) return { fresh: false };
     if (!Object.hasOwn(st, 'active')) return { fresh: false }; // a runner that does not report its work cannot clear anything
     return { fresh: true, active: st.active || null };
   }
@@ -189,7 +192,7 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
       return null;
     }
     if (['timeout', 'stalled', 'approval', 'unrelayable'].includes(kind)) {
-      const ra = runnerActive(b.role); if (!ra.fresh) return null;
+      const ra = runnerActive(b.role, b.created_at); if (!ra.fresh) return null;
       if (!ra.active || ra.active.execution_id !== ref) return `${b.role} no longer runs execution ${ref}`;
       if ((kind === 'approval' || kind === 'unrelayable') && ra.active.state !== 'awaiting_approval') return `${b.role} is no longer waiting for approval in ${ref}`;
       return null;
@@ -431,7 +434,8 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
       }
       if (req.method === 'POST' && p === '/v1/runner/heartbeat') {
         if (!isAgent) throw httpErr(403, 'runner heartbeat requires an agent identity');
-        const st = JSON.stringify(clip(body.state || {}, 500));
+        // _received_at: when the board got this state, so a rule never trusts a report older than the blocker it judges.
+        const st = JSON.stringify(Object.assign(clip(body.state && typeof body.state === 'object' ? body.state : {}, 500), { _received_at: now() }));
         db.prepare('INSERT INTO runners(role,last_contact,state) VALUES (?,?,?) ON CONFLICT(role) DO UPDATE SET last_contact=excluded.last_contact, state=excluded.state').run(role, now(), st);
         sweepBlockers();
         return send(200, controlsFor(role));

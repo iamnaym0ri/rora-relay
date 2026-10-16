@@ -89,6 +89,11 @@ class Runner {
     const c = await this.board.controls(); this.controls = c; this.lastBoardOk = Date.now(); return c;
   }
 
+  // The last error is reported with its time and only while recent: a transient failure (a board restart, a network
+  // blip) used to stay on the dashboard for good, since nothing cleared it after recovery.
+  get lastError() { return this._lastError || null; }
+  set lastError(v) { this._lastError = v || null; this.lastErrorAt = v ? Date.now() : null; }
+
   effectivePause() { const p = Boolean(this.controls && this.controls.paused); return p ? (this.activeExec() ? 'draining' : true) : false; }
   async heartbeat(force) {
     // Report promptly when the effective pause state changes so the owner sees requested vs effective.
@@ -99,7 +104,9 @@ class Runner {
     const state = {
       host: os.hostname(), platform: `${process.platform}-${os.release()}`, node: process.version, codex_version: this.codexVersion,
       codex_transport: this.transport || null, full_access: Boolean(threadAccess(this.cfg).sandbox),
-      codex_connected: Boolean(this.codex), queue_length: this.queueLength || 0, last_error: this.lastError,
+      codex_connected: Boolean(this.codex), queue_length: this.queueLength || 0,
+      last_error: this.lastError && Date.now() - this.lastErrorAt < 5 * 60e3 ? this.lastError : null,
+      last_error_at: this.lastErrorAt ? new Date(this.lastErrorAt).toISOString() : null,
       active: a ? { execution_id: a.id, task_id: a.task_id, state: a.state, thread_id: a.thread_id, turn_id: a.turn_id, started_at: a.started_at,
         confirmed_at: this.turnSeen && this.turnSeen.id === a.id ? new Date(this.turnSeen.at).toISOString() : null } : null,
       effective_pause: ep,
