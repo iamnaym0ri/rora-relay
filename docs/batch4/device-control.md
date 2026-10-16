@@ -18,7 +18,7 @@
 | Labels | `native`, `native-js-located`, `js-inspection`, `observation` | `native` (XCTest-synthesised touch and keys), `wi` (JS inspection, never touch proof) |
 | Device lock | required by `phone.mjs` for any change | `iphone hold` (`~/.local/state/rora-ios-device/device.lock`) |
 | Setup-session proof | 07:58–08:00Z: native tap and swipe, the Search field with the Samsung keyboard (temporary text typed, deleted and dismissed). Drafts 13/0 before and after | 08:17–08:18Z: native swipe and taps on Profile, Connections and Verse. No text typed |
-| Managed-session proof | **pending.** The owner request of 08:39Z was refused by the board: `requested_action` is limited to 500 characters and the text was 882. A 484-character request replaces it (§2) | **verified** 08:23–08:35Z by `imac-continue` `imac-mvap8g7e-57r1o` (#65, `ios/main-batch4` `315e8c8f`). Under `iphone hold`, WDA 16.15.0 drove: Feed tap, Feed swipe, Search typing (`zz`, two backspaces, field 0 → 2 → 0), close. The generic `dismiss-keyboard` helper failed; the visible Close control worked. 24 draft records preserved; account28 authenticated before and after |
+| Managed-session proof | **verified** 09:01:57–09:05:36Z by `android-owner-observation` `android-mvaq0mlq-11u5e` (#74, `android/main-batch4` `d0ab336c`; report sha256 `6f81c982…` matches), woken by the owner's request #67 (an earlier 882-character text was refused by the board's 500-character limit). Under the lock, adb drove: Feed swipe (list 0 → 404.6 px, document 0), empty Messages Search typing (`zz`, DEL ×2, BACK; length 0 → 2 → 0, keyboard hidden). Extra native swipes reproduced R12's wrong Messages direction (DMs ↔ Look Into) on Android. Whole durable journal hash unchanged (13 drafts, 0 actions, account 30) | **verified** 08:23–08:35Z by `imac-continue` `imac-mvap8g7e-57r1o` (#65, `ios/main-batch4` `315e8c8f`). Under `iphone hold`, WDA 16.15.0 drove: Feed tap, Feed swipe, Search typing (`zz`, two backspaces, field 0 → 2 → 0), close. The generic `dismiss-keyboard` helper failed; the visible Close control worked. 24 draft records preserved; account28 authenticated before and after |
 
 How each managed agent was reached:
 - **Android.** A managed thread never sees its own role's messages in its context, so #55 can't reach the android agent.
@@ -52,7 +52,7 @@ How each managed agent was reached:
 
 ## 4. Blocker #6 (message #47: imac-start, grouped owner checks)
 
-**Open, partly evidenced (reconciled 08:45Z against #65 and `docs/reports/main-batch4/ios/unit-1-native.md`, sha256 `dbf76e59…`).** The iMac agent wrote that #47 is "superseded by the new capability". That is true for the need for routine owner touches, but not for the checks themselves. WebDriverAgent working is not enough to close it.
+**Open, partly evidenced (reconciled 08:45Z, updated 09:15Z with #68; first against #65 and `docs/reports/main-batch4/ios/unit-1-native.md`, sha256 `dbf76e59…`).** The iMac agent wrote that #47 is "superseded by the new capability". That is true for the need for routine owner touches, but not for the checks themselves. WebDriverAgent working is not enough to close it.
 
 | #47 check | Native evidence (#65) | Disposition |
 |---|---|---|
@@ -60,8 +60,8 @@ How each managed agent was reached:
 | Comments Reply | Reader Reply: document pans 388 points. Aesthetic empty-composer lower-left swipe: pans 62 points. Aesthetic Reply untested (same read failure) | Reader **observed**; Aesthetic Reply **not collected** |
 | Caret | Sampled Search, Reader Edit/Reply and Aesthetic composer captures show the caret inside the field | **partial.** First-frame paint, multiline selection and IME unverified |
 | Background isolation | 33 inert siblings; one gap tap did not activate the background | **bounded only.** VoiceOver and universal tap/focus exclusion unverified |
-| Create keyboard | none yet | **not collected** (later iMac unit) |
-| Messages swipes | none yet | **not collected** |
+| Create keyboard | #68 (`2e6d1d46`, unit 2, section 12): first focus, address field, lower multiline, keyboard close/reopen, later user scroll; false keyboard-open classification (613 − 508 = 105) keeps a 34-point inset; document pans; Hub exposed behind the accessory. Server review #75 asks for one reporting correction (header painting is state-dependent, not settled) | **observed natively**; header painting open |
+| Messages swipes | iPhone: none yet. (Android #74 natively reproduced the wrong DMs ↔ Look Into direction; that is Android evidence only) | iPhone **not collected** |
 | Look Into | none yet | **not collected** |
 | Picker Cancel | none yet | **not collected** |
 | Share / Search | Search typing and close in the capability proof; Share none | Search keyboard **observed**; Share **not collected** |
