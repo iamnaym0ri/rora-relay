@@ -17,7 +17,7 @@
 //    relay admin register-manifest <file.json> | resolve <blocker-id> | request <batch> <rev> <satisfies> <recipient> [text]
 //  Batch coordinator (needs --coord-token-file or RELAY_COORD_TOKEN; default ~/.config/rora-relay-coordinator/token):
 //    relay coord summary | pending | watch                       compact state, dispatches awaiting review, live event stream
-//    relay coord approve <execution-id> [--note TEXT] | hold <execution-id> --minutes N --note TEXT
+//    relay coord approve <execution-id> [--note TEXT] | defer <execution-id> [--note TEXT] | hold <execution-id> --minutes N --note TEXT
 //    relay coord directive <batch> <all|server|android|imac> <text...> | retire <directive-id>
 //    relay coord pinboard <batch> [--role R] | pin <batch> <item> <state> [note...] | seed <batch> <items.json>
 //    relay coord messages [--after SEQ]                          full recent messages (newest 200) as JSON lines
@@ -71,6 +71,7 @@ async function coord() {
   }
   if (sub === 'pending') return print(await c.req('GET', '/v1/dispatch/pending'));
   if (sub === 'approve') return print(await c.req('POST', `/v1/dispatch/${encodeURIComponent(pos[2])}/decide`, { decision: 'approve', note: opt('note') }));
+  if (sub === 'defer') return print(await c.req('POST', `/v1/dispatch/${encodeURIComponent(pos[2])}/decide`, { decision: 'defer', note: opt('note') }));
   if (sub === 'hold') return print(await c.req('POST', `/v1/dispatch/${encodeURIComponent(pos[2])}/decide`, { decision: 'hold', note: opt('note'), hold_minutes: Number(opt('minutes') || 30) }));
   if (sub === 'directive') { const [, , batch, who, ...text] = pos; return print(await c.req('POST', '/v1/directives', { batch_id: batch, role: who === 'all' ? null : who, text: text.join(' ') })); }
   if (sub === 'retire') return print(await c.req('POST', `/v1/directives/${Number(pos[2])}/retire`, {}));

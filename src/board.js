@@ -22,8 +22,10 @@ const OWNER = 'owner';
 const COORD = 'coordinator';
 const PIN_STATES = ['open', 'in_progress', 'implemented', 'verified', 'done', 'deferred'];
 const AGENT_PIN_STATES = ['in_progress', 'implemented', 'verified']; // 'done'/'deferred'/'open' are the owner's or coordinator's call
-const REVIEW_WINDOW_S = 120;   // a dispatch waits at most this long for the coordinator, then proceeds (fail open)
-const COORD_LIVE_MS = 5 * 60e3; // with no coordinator contact for this long, dispatches are not held at all
+const REVIEW_WINDOW_S = 120;   // how long a runner keeps asking for a quick decision before moving on to other work
+const COORD_LIVE_MS = 5 * 60e3; // with no coordinator contact for this long, pending and deferred dispatches proceed (fail open)
+// The coordinator decides WHEN work runs: while it is live, a dispatch starts only on its approval. "defer" keeps the
+// execution queued (a newer input supersedes it, so a later run takes all inputs together); "hold" is a timed defer.
 
 function arg(name, def) {
   const i = process.argv.indexOf(`--${name}`);
@@ -189,6 +191,7 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
     return { fresh: true, active: st.active || null };
   }
   function blockerIrrelevant(b) {
+    if (b.key === 'coordinator-offline') return coordLive() ? 'the coordinator is back' : null;
     if (b.batch_id) { const lm = latestManifestRow(b.batch_id); if (lm && lm.status !== 'active') return `batch ${b.batch_id} is ${lm.status}`; }
     if (b.key.startsWith('msg:')) {
       const m = db.prepare('SELECT seq, sender, batch_id, task_id FROM messages WHERE id=?').get(b.key.slice(4));
@@ -408,15 +411,18 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
   function reviewRow(execId) {
     let r = db.prepare('SELECT * FROM dispatch_reviews WHERE execution_id=?').get(execId); if (!r) return null;
     const t = Date.now();
-    if (!r.decision && t - Date.parse(r.requested_at) > REVIEW_WINDOW_S * 1000) {
-      db.prepare("UPDATE dispatch_reviews SET decision='timeout', decided_by='board', decided_at=? WHERE execution_id=? AND decision IS NULL").run(now(), execId);
-      audit('board', 'dispatch-timeout', { execution_id: execId });
+    if ((!r.decision || r.decision === 'defer') && !coordLive() && t - Date.parse(r.requested_at) > REVIEW_WINDOW_S * 1000) {
+      // Fail open only when the coordinator is gone: then the owner is alarmed and work continues without it.
+      db.prepare("UPDATE dispatch_reviews SET decision='coordinator-offline', decided_by='board', decided_at=? WHERE execution_id=? AND (decision IS NULL OR decision='defer')").run(now(), execId);
+      audit('board', 'dispatch-coordinator-offline', { execution_id: execId });
+      raiseBlocker({ key: 'coordinator-offline', batch_id: r.batch_id || null, role: COORD, text: 'The batch coordinator has not contacted the board for over 5 minutes, so queued work is now dispatched without its review.',
+        required_action: 'Restart or check the coordinator Claude session on the laptop; it resumes reviewing as soon as it is back (this notice then clears itself).' });
     } else if (r.decision === 'hold' && r.hold_until && Date.parse(r.hold_until) < t) {
       db.prepare("UPDATE dispatch_reviews SET decision='hold-expired', decided_by='board', decided_at=? WHERE execution_id=? AND decision='hold'").run(now(), execId);
       audit('board', 'dispatch-hold-expired', { execution_id: execId });
     }
     r = db.prepare('SELECT * FROM dispatch_reviews WHERE execution_id=?').get(execId);
-    return Object.assign({}, r, { go: ['approve', 'auto', 'timeout', 'hold-expired'].includes(r.decision), window_seconds: REVIEW_WINDOW_S });
+    return Object.assign({}, r, { go: ['approve', 'auto', 'timeout', 'hold-expired', 'coordinator-offline'].includes(r.decision), window_seconds: REVIEW_WINDOW_S });
   }
 
   async function handle(req, res) {
@@ -641,8 +647,8 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
       }
       if (req.method === 'GET' && p === '/v1/dispatch/pending') {
         coordOrAdmin();
-        const ids = db.prepare("SELECT execution_id FROM dispatch_reviews WHERE decision IS NULL OR decision='hold' ORDER BY requested_at").all().map((r) => r.execution_id);
-        return send(200, { reviews: ids.map(reviewRow).filter((r) => !r.decision || r.decision === 'hold'), window_seconds: REVIEW_WINDOW_S });
+        const ids = db.prepare("SELECT execution_id FROM dispatch_reviews WHERE decision IS NULL OR decision IN ('hold','defer') ORDER BY requested_at").all().map((r) => r.execution_id);
+        return send(200, { reviews: ids.map(reviewRow).filter((r) => !r.decision || ['hold', 'defer'].includes(r.decision)), window_seconds: REVIEW_WINDOW_S });
       }
       const dM = /^\/v1\/dispatch\/([A-Za-z0-9][A-Za-z0-9._:-]{0,79})(\/decide)?$/.exec(p);
       if (dM) {
@@ -650,9 +656,9 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
         if (req.method === 'GET' && !dM[2]) { if (isAgent && row.role !== role) throw httpErr(403, 'not yours'); return send(200, row); }
         if (req.method === 'POST' && dM[2]) {
           coordOrAdmin(); const decision = body.decision; const note = body.note ? String(body.note).slice(0, 1500) : null;
-          if (!['approve', 'hold'].includes(decision)) throw httpErr(400, 'decision must be approve|hold');
+          if (!['approve', 'hold', 'defer'].includes(decision)) throw httpErr(400, 'decision must be approve|defer|hold');
           if (note && looksSecret(note)) throw httpErr(400, 'note looks like it contains a credential');
-          if (row.decision && row.decision !== 'hold') throw httpErr(409, `already ${row.decision}; the turn may have started`);
+          if (row.decision && !['hold', 'defer'].includes(row.decision)) throw httpErr(409, `already ${row.decision}; the turn may have started`);
           const mins = Math.min(Math.max(Number(body.hold_minutes) || 30, 1), 60);
           db.prepare('UPDATE dispatch_reviews SET decision=?, note=COALESCE(?, note), hold_until=?, decided_by=?, decided_at=? WHERE execution_id=?')
             .run(decision, note, decision === 'hold' ? new Date(Date.now() + mins * 60e3).toISOString() : null, role, now(), dM[1]);

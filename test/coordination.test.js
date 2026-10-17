@@ -90,7 +90,7 @@ test('directives: set by the coordinator, delivered with each role\'s controls, 
   } finally { b.close(); }
 });
 
-test('dispatch review: immediate without a coordinator; with one: approve + note, bounded hold, timeout fails open', async () => {
+test('dispatch review: immediate without a coordinator; with one it decides when (approve + note, defer, bounded hold); fails open only when it is gone', async () => {
   const b = await startBoard();
   try {
     let r = await b.req('server', 'POST', '/v1/dispatch/request', { execution_id: 's-1', batch_id: 'T-C', task_id: 'assemble' });
@@ -112,11 +112,29 @@ test('dispatch review: immediate without a coordinator; with one: approve + note
     r = await b.req('server', 'GET', '/v1/dispatch/s-3');
     assert.deepStrictEqual([r.body.decision, r.body.go], ['hold-expired', true]);
 
+    // The coordinator decides WHEN: while it is live, an undecided or deferred dispatch waits (no timer).
     await b.req('server', 'POST', '/v1/dispatch/request', { execution_id: 's-4', batch_id: 'T-C', task_id: 'assemble' });
     b.db.prepare("UPDATE dispatch_reviews SET requested_at='2020-01-01T00:00:00Z' WHERE execution_id='s-4'").run();
     r = await b.req('server', 'GET', '/v1/dispatch/s-4');
-    assert.deepStrictEqual([r.body.decision, r.body.go], ['timeout', true], 'a silent coordinator never stops work');
-    assert.ok(b.db.prepare("SELECT 1 FROM audit WHERE action='dispatch-timeout'").get());
+    assert.deepStrictEqual([r.body.decision, r.body.go], [null, false], 'live coordinator: no timeout');
+    r = await b.req('coordinator', 'POST', '/v1/dispatch/s-4/decide', { decision: 'defer', note: 'minor input; bundle with the next server source' });
+    assert.deepStrictEqual([r.body.decision, r.body.go], ['defer', false]);
+    assert.deepStrictEqual((await b.req('coordinator', 'GET', '/v1/dispatch/pending')).body.reviews.map((x) => [x.execution_id, x.decision]), [['s-4', 'defer']]);
+    r = await b.req('coordinator', 'POST', '/v1/dispatch/s-4/decide', { decision: 'approve', note: 'major checkpoint: run now on all three inputs' });
+    assert.deepStrictEqual([r.body.decision, r.body.go], ['approve', true], 'a deferred run is started by the coordinator when it matters');
+
+    // Safety valve: a coordinator gone for 5 minutes no longer stops work, and the owner is alarmed.
+    await b.req('server', 'POST', '/v1/dispatch/request', { execution_id: 's-5', batch_id: 'T-C', task_id: 'assemble' });
+    await b.req('coordinator', 'POST', '/v1/dispatch/s-5/decide', { decision: 'defer' });
+    b.db.prepare("UPDATE dispatch_reviews SET requested_at='2020-01-01T00:00:00Z' WHERE execution_id='s-5'").run();
+    b.db.prepare("UPDATE controls SET value='\"2020-01-01T00:00:00Z\"' WHERE key='coordinator:last_contact'").run();
+    r = await b.req('server', 'GET', '/v1/dispatch/s-5');
+    assert.deepStrictEqual([r.body.decision, r.body.go], ['coordinator-offline', true]);
+    const off = b.db.prepare("SELECT * FROM blockers WHERE key='coordinator-offline'").get();
+    assert.ok(off && !off.resolved_at, 'owner alarmed');
+    await b.req('coordinator', 'GET', '/v1/pinboard?batch=T-C'); // coordinator back
+    await b.req('server', 'POST', '/v1/runner/heartbeat', { state: { active: null } }); // any sweep trigger
+    assert.match(b.db.prepare("SELECT resolved_reason FROM blockers WHERE key='coordinator-offline'").get().resolved_reason, /coordinator is back/);
   } finally { b.close(); }
 });
 
@@ -207,4 +225,22 @@ test('fresh session: set by the coordinator, applied by the runner at its next d
   assert.ok(r.db.prepare("SELECT 1 FROM kv WHERE k LIKE 'retired_thread:T-C:%' AND v='\"th-1\"'").get(), 'old thread recorded, not deleted');
   controls = Object.assign({}, controls, { fresh_session: null });
   await disp('e4'); assert.strictEqual(threads.length, 2, 'applied once');
+});
+
+test('runner: a deferred task is asked again without waiting and never blocks the next task of the role', async () => {
+  const asked = [];
+  const r = rigRunner({ heartbeat: async () => ({}), req: async (m, p, body) => { if (m === 'POST') { asked.push(body.execution_id); return body.execution_id === 'e-a' ? { decision: 'defer', go: false, requested_at: '2020-01-01T00:00:00Z' } : { decision: 'approve', go: true }; } return {}; } });
+  const t0 = Date.now();
+  assert.deepStrictEqual(await r.dispatchReview({ id: 'e-a' }, manifest, ev), { go: false });
+  assert.ok(Date.now() - t0 < 1000, 'an old deferred request is not waited on again');
+  const order = []; r.dispatch = async (cand) => { order.push(cand.ex.id); return cand.ex.id === 'e-a' ? 'deferred' : undefined; };
+  const ready = [{ ex: { id: 'e-a' } }, { ex: { id: 'e-b' } }, { ex: { id: 'e-c' } }];
+  for (const cand of ready) { if (await r.dispatch(cand) !== 'deferred' || r.activeExec()) break; }
+  assert.deepStrictEqual(order, ['e-a', 'e-b'], 'moves past the deferred task to the next one, then stops');
+});
+
+test('prompt: several updates since the last turn are handled together in one turn', () => {
+  const ctx = [1, 2, 3].map((n) => ({ seq: n, sender: 'android', type: 'source-ready', body: `update ${n}` }));
+  const text = buildPrompt({ role: 'server', m: manifest, ev, ex: { id: 'e1' }, attemptId: 'e1.a1', git: {}, context: ctx, checkpoint: null, brief: null, roleDef: manifest.roles.server, retry: null });
+  assert.match(text, /3 updates arrived since your last turn and are handled in THIS one turn/);
 });
