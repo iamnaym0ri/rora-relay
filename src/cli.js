@@ -213,8 +213,9 @@ async function watchClaude(cfg) {
     if (cur) {
       const f = path.join(dir, `${cur}.jsonl`);
       if (fs.existsSync(f) && fs.statSync(f).size > off) {
-        const buf = fs.readFileSync(f, 'utf8'); const chunk = buf.slice(off); const last = chunk.lastIndexOf('\n');
-        if (last >= 0) { off += Buffer.byteLength(chunk.slice(0, last + 1)); for (const l of chunk.slice(0, last + 1).split('\n')) { if (!l.trim()) continue; try { const t = render(JSON.parse(l)); if (t) console.log(t); } catch {} } }
+        // offsets are bytes: slicing the decoded string would drift past the end after any non-ASCII text (✓, —)
+        const chunk = fs.readFileSync(f).subarray(off); const last = chunk.lastIndexOf(0x0a);
+        if (last >= 0) { off += last + 1; for (const l of chunk.subarray(0, last + 1).toString('utf8').split('\n')) { if (!l.trim()) continue; try { const t = render(JSON.parse(l)); if (t) console.log(t); } catch {} } }
       }
     }
     await new Promise((r) => setTimeout(r, 1500));
