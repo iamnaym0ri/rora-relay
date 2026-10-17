@@ -183,10 +183,25 @@ async function watch() {
 // Follow this machine's Claude engine live: the newest turn of the managed session, rendered as text and tool calls.
 async function watchClaude(cfg) {
   const dir = path.join(cfg.state_dir, 'claude', 'turns');
+  // One readable line per tool call: what it is for, then what it does (not the raw JSON input).
+  const short = (x, n) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const tool = (c) => {
+    const i = c.input || {}; const n = c.name || '';
+    if (n === 'Bash') return `  $ ${i.description ? `# ${short(i.description, 100)}\n    ` : ''}${short(i.command, 180)}`;
+    if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(n)) return `  ✎ ${n.toLowerCase()} ${i.file_path || i.notebook_path || ''}`;
+    if (n === 'Read') return `  · read ${i.file_path || ''}${i.offset ? ` (from line ${i.offset})` : ''}`;
+    if (n === 'Grep' || n === 'Glob') return `  · ${n.toLowerCase()} ${short(i.pattern, 100)}${i.path ? ` in ${i.path}` : ''}`;
+    if (n.startsWith('mcp__')) return `  ◆ relay ${n.split('__').slice(2).join('__')}${i.type ? ` (${i.type})` : ''}`;
+    if (n === 'TodoWrite') return `  ☐ plan: ${(i.todos || []).map((t) => `${t.status === 'completed' ? '✓' : t.status === 'in_progress' ? '…' : '·'} ${short(t.content, 50)}`).join(' | ').slice(0, 200)}`;
+    return `  · ${n} ${short(JSON.stringify(i), 120)}`;
+  };
   const render = (ev) => {
     if (ev.type === 'system' && ev.subtype === 'init') return `── session ${ev.session_id} (${ev.model || ''}) ──`;
-    if (ev.type === 'assistant') return (ev.message.content || []).map((c) => (c.type === 'text' ? c.text : c.type === 'tool_use' ? `▶ ${c.name} ${JSON.stringify(c.input).slice(0, 300)}` : '')).filter(Boolean).join('\n');
-    if (ev.type === 'user') return (ev.message.content || []).filter((c) => c.type === 'tool_result').map((c) => `  ↳ ${String(Array.isArray(c.content) ? c.content.map((x) => x.text || '').join(' ') : c.content || '').replace(/\s+/g, ' ').slice(0, 200)}`).join('\n');
+    if (ev.type === 'assistant') return (ev.message.content || []).map((c) => (c.type === 'text' ? `\n${c.text}` : c.type === 'tool_use' ? tool(c) : '')).filter(Boolean).join('\n');
+    if (ev.type === 'user') return (ev.message.content || []).filter((c) => c.type === 'tool_result').map((c) => {
+      const lines = String(Array.isArray(c.content) ? c.content.map((x) => x.text || '').join('\n') : c.content || '').split('\n').map((l) => l.trim()).filter(Boolean);
+      return lines.length ? `    ↳ ${lines[0].slice(0, 150)}${lines.length > 1 ? ` … (+${lines.length - 1} lines)` : ''}` : '';
+    }).filter(Boolean).join('\n');
     if (ev.type === 'result') return `── turn ${ev.subtype}${ev.total_cost_usd != null ? ` · $${Number(ev.total_cost_usd).toFixed(2)}` : ''} ──`;
     return '';
   };
