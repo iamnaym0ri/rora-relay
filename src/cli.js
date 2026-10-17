@@ -180,83 +180,27 @@ async function watch() {
   await new Promise((r) => child.on('exit', (code) => { process.exitCode = code ?? 0; r(); }));
 }
 
-// Follow this machine's Claude engine live: the newest turn of the managed session, rendered as text and tool calls.
+// Follow this machine's Claude engine live (read-only): the newest turn, rendered by lib/claude-view.
 async function watchClaude(cfg) {
   const dir = path.join(cfg.state_dir, 'claude', 'turns');
-  // One readable line per tool call: what it is for, then what it does (not the raw JSON input).
-  const short = (x, n) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, n);
-  const tool = (c) => {
-    const i = c.input || {}; const n = c.name || '';
-    if (n === 'Bash') return `  $ ${i.description ? `# ${short(i.description, 100)}\n    ` : ''}${short(i.command, 180)}`;
-    if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(n)) return `  ✎ ${n.toLowerCase()} ${i.file_path || i.notebook_path || ''}`;
-    if (n === 'Read') return `  · read ${i.file_path || ''}${i.offset ? ` (from line ${i.offset})` : ''}`;
-    if (n === 'Grep' || n === 'Glob') return `  · ${n.toLowerCase()} ${short(i.pattern, 100)}${i.path ? ` in ${i.path}` : ''}`;
-    if (n.startsWith('mcp__')) return `  ◆ relay ${n.split('__').slice(2).join('__')}${i.type ? ` (${i.type})` : ''}`;
-    if (n === 'TodoWrite') return `  ☐ plan: ${(i.todos || []).map((t) => `${t.status === 'completed' ? '✓' : t.status === 'in_progress' ? '…' : '·'} ${short(t.content, 50)}`).join(' | ').slice(0, 200)}`;
-    return `  · ${n} ${short(JSON.stringify(i), 120)}`;
-  };
-  const render = (ev) => {
-    if (ev.type === 'system' && ev.subtype === 'init') return `── session ${ev.session_id} (${ev.model || ''}) ──`;
-    if (ev.type === 'assistant') return (ev.message.content || []).map((c) => (c.type === 'text' ? `\n${c.text}` : c.type === 'tool_use' ? tool(c) : '')).filter(Boolean).join('\n');
-    if (ev.type === 'user') return (ev.message.content || []).filter((c) => c.type === 'tool_result').map((c) => {
-      const lines = String(Array.isArray(c.content) ? c.content.map((x) => x.text || '').join('\n') : c.content || '').split('\n').map((l) => l.trim()).filter(Boolean);
-      return lines.length ? `    ↳ ${lines[0].slice(0, 150)}${lines.length > 1 ? ` … (+${lines.length - 1} lines)` : ''}` : '';
-    }).filter(Boolean).join('\n');
-    if (ev.type === 'result') return `── turn ${ev.subtype}${ev.total_cost_usd != null ? ` · $${Number(ev.total_cost_usd).toFixed(2)}` : ''} ──`;
-    return '';
-  };
-  // Default view: Claude's own messages in full, with the tool calls between them folded into one summary line.
-  // --detail shows every tool call and the first line of its result.
+  const { createView } = require('./lib/claude-view');
   const detail = argv.includes('--detail');
-  let acts = [];
-  const flush = () => {
-    if (!acts.length) return '';
-    const groups = new Map();
-    for (const c of acts) {
-      const i = c.input || {}; const n = c.name || '';
-      const [k, what] = n === 'Bash' ? ['command', i.description || short(i.command, 60)]
-        : ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(n) ? ['edit', path.basename(i.file_path || i.notebook_path || '')]
-        : n === 'Read' ? ['read', path.basename(i.file_path || '')]
-        : n === 'Grep' || n === 'Glob' ? ['search', short(i.pattern, 40)]
-        : n.startsWith('mcp__') ? ['relay', n.split('__').slice(2).join('__')]
-        : n === 'TodoWrite' ? ['plan', '']
-        : [n, ''];
-      if (!groups.has(k)) groups.set(k, []); if (what) groups.get(k).push(short(what, 60));
-    }
-    acts = [];
-    const label = { command: ['command', 'commands'], edit: ['edit', 'edits'], read: ['read', 'reads'], search: ['search', 'searches'], relay: ['relay call', 'relay calls'], plan: ['plan update', 'plan updates'] };
-    return '  ⋯ ' + [...groups].map(([k, w]) => {
-      const [one, many] = label[k] || [k, k];
-      const uniq = [...new Set(w)]; const shown = uniq.slice(0, 3).join(', ') + (uniq.length > 3 ? `, +${uniq.length - 3}` : '');
-      return `${w.length > 1 ? `${w.length} ${many}` : one}${shown ? `: ${shown}` : ''}`;
-    }).join(' · ');
-  };
-  const story = (ev) => {
-    if (ev.type === 'system' && ev.subtype === 'init') return render(ev);
-    if (ev.type === 'assistant') {
-      const out = [];
-      for (const c of ev.message.content || []) {
-        if (c.type === 'tool_use') { acts.push(c); if (acts.length >= 5) out.push(flush()); }
-        else if (c.type === 'text' && c.text.trim()) { const f = flush(); if (f) out.push(f); out.push(`\n${c.text.trim()}`); }
-      }
-      return out.join('\n');
-    }
-    if (ev.type === 'result') return [flush(), render(ev)].filter(Boolean).join('\n');
-    return '';
-  };
-  console.error(`Following the Claude engine on this machine (read-only${detail ? ', detailed' : '; --detail shows every tool call'}). Ctrl+C to stop.`);
-  let cur = null; let off = 0;
+  const view = createView({ color: !!process.stdout.isTTY && !process.env.NO_COLOR, width: process.stdout.columns || 100, detail });
+  console.error(`Following the Claude engine on this machine (read-only${detail ? ', every tool call' : '; --detail shows every tool call'}). Ctrl+C to stop.`);
+  let cur = null; let off = 0; let quiet = 0;
   for (;;) {
-    const metas = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^[0-9a-f-]{36}\.json$/.test(f)).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))).sort((a, b) => (a.started_at < b.started_at ? 1 : -1)) : [];
-    if (metas[0] && metas[0].id !== cur) { cur = metas[0].id; off = 0; console.log(`\n=== turn ${cur} (${metas[0].clientId}) started ${metas[0].started_at} ===`); }
+    const metas = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^[0-9a-f-]{36}\.json$/.test(f)).map((f) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; } }).filter(Boolean).sort((a, b) => (a.started_at < b.started_at ? 1 : -1)) : [];
+    if (metas[0] && metas[0].id !== cur) { cur = metas[0].id; off = 0; console.log(view.header(metas[0], cfg.role)); }
     if (cur) {
       const f = path.join(dir, `${cur}.jsonl`);
       if (fs.existsSync(f) && fs.statSync(f).size > off) {
         // offsets are bytes: slicing the decoded string would drift past the end after any non-ASCII text (✓, —)
         const chunk = fs.readFileSync(f).subarray(off); const last = chunk.lastIndexOf(0x0a);
-        if (last >= 0) { off += last + 1; for (const l of chunk.subarray(0, last + 1).toString('utf8').split('\n')) { if (!l.trim()) continue; try { const t = (detail ? render : story)(JSON.parse(l)); if (t) console.log(t); } catch {} } }
+        if (last >= 0) { off += last + 1; quiet = 0; for (const l of chunk.subarray(0, last + 1).toString('utf8').split('\n')) { if (!l.trim()) continue; try { const t = view.feed(JSON.parse(l)); if (t) console.log(t); } catch {} } }
       }
     }
+    // tool calls still folded after ~10 s without new events are shown, so a quiet stretch never looks frozen
+    if (++quiet === 7) { const t = view.flush(); if (t) console.log(t); }
     await new Promise((r) => setTimeout(r, 1500));
   }
 }
