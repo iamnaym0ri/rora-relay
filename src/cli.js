@@ -205,7 +205,46 @@ async function watchClaude(cfg) {
     if (ev.type === 'result') return `── turn ${ev.subtype}${ev.total_cost_usd != null ? ` · $${Number(ev.total_cost_usd).toFixed(2)}` : ''} ──`;
     return '';
   };
-  console.error('Following the Claude engine on this machine (read-only). Ctrl+C to stop.');
+  // Default view: Claude's own messages in full, with the tool calls between them folded into one summary line.
+  // --detail shows every tool call and the first line of its result.
+  const detail = argv.includes('--detail');
+  let acts = [];
+  const flush = () => {
+    if (!acts.length) return '';
+    const groups = new Map();
+    for (const c of acts) {
+      const i = c.input || {}; const n = c.name || '';
+      const [k, what] = n === 'Bash' ? ['command', i.description || short(i.command, 60)]
+        : ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(n) ? ['edit', path.basename(i.file_path || i.notebook_path || '')]
+        : n === 'Read' ? ['read', path.basename(i.file_path || '')]
+        : n === 'Grep' || n === 'Glob' ? ['search', short(i.pattern, 40)]
+        : n.startsWith('mcp__') ? ['relay', n.split('__').slice(2).join('__')]
+        : n === 'TodoWrite' ? ['plan', '']
+        : [n, ''];
+      if (!groups.has(k)) groups.set(k, []); if (what) groups.get(k).push(short(what, 60));
+    }
+    acts = [];
+    const label = { command: ['command', 'commands'], edit: ['edit', 'edits'], read: ['read', 'reads'], search: ['search', 'searches'], relay: ['relay call', 'relay calls'], plan: ['plan update', 'plan updates'] };
+    return '  ⋯ ' + [...groups].map(([k, w]) => {
+      const [one, many] = label[k] || [k, k];
+      const uniq = [...new Set(w)]; const shown = uniq.slice(0, 3).join(', ') + (uniq.length > 3 ? `, +${uniq.length - 3}` : '');
+      return `${w.length > 1 ? `${w.length} ${many}` : one}${shown ? `: ${shown}` : ''}`;
+    }).join(' · ');
+  };
+  const story = (ev) => {
+    if (ev.type === 'system' && ev.subtype === 'init') return render(ev);
+    if (ev.type === 'assistant') {
+      const out = [];
+      for (const c of ev.message.content || []) {
+        if (c.type === 'tool_use') { acts.push(c); if (acts.length >= 5) out.push(flush()); }
+        else if (c.type === 'text' && c.text.trim()) { const f = flush(); if (f) out.push(f); out.push(`\n${c.text.trim()}`); }
+      }
+      return out.join('\n');
+    }
+    if (ev.type === 'result') return [flush(), render(ev)].filter(Boolean).join('\n');
+    return '';
+  };
+  console.error(`Following the Claude engine on this machine (read-only${detail ? ', detailed' : '; --detail shows every tool call'}). Ctrl+C to stop.`);
   let cur = null; let off = 0;
   for (;;) {
     const metas = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^[0-9a-f-]{36}\.json$/.test(f)).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))).sort((a, b) => (a.started_at < b.started_at ? 1 : -1)) : [];
@@ -215,7 +254,7 @@ async function watchClaude(cfg) {
       if (fs.existsSync(f) && fs.statSync(f).size > off) {
         // offsets are bytes: slicing the decoded string would drift past the end after any non-ASCII text (✓, —)
         const chunk = fs.readFileSync(f).subarray(off); const last = chunk.lastIndexOf(0x0a);
-        if (last >= 0) { off += last + 1; for (const l of chunk.subarray(0, last + 1).toString('utf8').split('\n')) { if (!l.trim()) continue; try { const t = render(JSON.parse(l)); if (t) console.log(t); } catch {} } }
+        if (last >= 0) { off += last + 1; for (const l of chunk.subarray(0, last + 1).toString('utf8').split('\n')) { if (!l.trim()) continue; try { const t = (detail ? render : story)(JSON.parse(l)); if (t) console.log(t); } catch {} } }
       }
     }
     await new Promise((r) => setTimeout(r, 1500));
