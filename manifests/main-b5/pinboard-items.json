@@ -1,0 +1,908 @@
+[
+ {
+  "id": "B5-01.1",
+  "section": "1. Comment, reply and edit delivery state",
+  "title": "Remove the status banner at the top of the comment overlay that announces pending checks (\"checking previous changes…\" and similar) in every Joined Verse feed comment overlay",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-01.2",
+  "section": "1. Comment, reply and edit delivery state",
+  "title": "Sending an edit shows the edited text in place at once, greyed while delivery runs. On success it turns normal (white). On failure it turns red, followed by two plain-word actions, \"Retry\" and \"Report bug\" (words acting as buttons: no underline, no button chrome)",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-01.3",
+  "section": "1. Comment, reply and edit delivery state",
+  "title": "The same pending, success and failure presentation applies to replies (the owner asked to confirm this) and, for consistency, to new top-level comments",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-01.4",
+  "section": "1. Comment, reply and edit delivery state",
+  "title": "\"Retry\" re-runs the same operation through the reliable-action path: same operation ID and payload, status-first when the outcome was uncertain. Never a resend under a new ID",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android; partner server"
+ },
+ {
+  "id": "B5-01.5",
+  "section": "1. Comment, reply and edit delivery state",
+  "title": "\"Report bug\" files one bug report to the admin portal's Bug Reports, with the failure details attached automatically: operation type and ID, surface, error class, app version, platform. Message content is attached only as far as the existing bug-report policy allows. Then the Rora toast \"Reported\" a",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead server; partner android"
+ },
+ {
+  "id": "B5-01.6",
+  "section": "1. Comment, reply and edit delivery state",
+  "title": "The \"edited\" marker moves from the timestamp to the end of the message text: small, grey, inline after the last word. This applies to every comment, reply and discussion message in Main and Profile",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-02.1",
+  "section": "2. Comment overlay clean-up and automatic refresh",
+  "title": "Remove the metadata message \"This view may not include every comment…\" (and its variants) from every comment and discussion overlay: the Joined Verse feed for every Verse type (including the Aesthetic comments overlay), Profile Verse post comments, and any other Main comment surface",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-02.2",
+  "section": "2. Comment overlay clean-up and automatic refresh",
+  "title": "Remove the \"Refresh comments\" control everywhere. Comments refresh automatically in the background (U2): new comments, edits and deletions appear while the overlay is open, with no user action",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android; partner server"
+ },
+ {
+  "id": "B5-02.3",
+  "section": "2. Comment overlay clean-up and automatic refresh",
+  "title": "Remove \"Only replies in this view are counted\" (and its variants) from every comment section and overlay",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-03.1",
+  "section": "3. Relative timestamps",
+  "title": "Comment, reply and discussion timestamps use Instagram-style ages, which update while visible: 1s…59s, 1m…59m, 1h…23h, 1d…6d, 1w…4w, then a date (\"1 Jan\", \"23 Feb\", \"14 Dec\"). A date from an earlier year adds the year (\"14 Dec 2025\"; coordinator default)",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-03.2",
+  "section": "3. Relative timestamps",
+  "title": "One shared formatter is used everywhere comment-like timestamps appear in Main and Profile, with no diverging copies",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-04.1",
+  "section": "4. Pinch zoom on media in the Joined Verse feed",
+  "title": "Page and platform zoom stay disabled throughout Rora on both phones, with no viewport-zoom regression",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead android; partner imac"
+ },
+ {
+  "id": "B5-04.2",
+  "section": "4. Pinch zoom on media in the Joined Verse feed",
+  "title": "Pinching an image in the Joined Verse feed zooms it Instagram-style: • the image lifts above the feed and follows both fingers (scale, and pan around the pinch point), while the rest of the screen dims; • on release it animates smoothly back to its place and size; • there are no side effects: no scr",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead android; partner imac"
+ },
+ {
+  "id": "B5-04.3",
+  "section": "4. Pinch zoom on media in the Joined Verse feed",
+  "title": "Videos zoom the same way, keeping their play or pause state",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead android; partner imac"
+ },
+ {
+  "id": "B5-04.4",
+  "section": "4. Pinch zoom on media in the Joined Verse feed",
+  "title": "Zoom works on the posts of every Verse type in the Joined feed. On iPhone it must not fight the B4 native outer-scroll hold. B4 recorded \"pinch zoom on Main anchors top-left\" as untested, so check it",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead android; partner imac"
+ },
+ {
+  "id": "B5-05.1",
+  "section": "5. Post menu on every Joined Verse feed post",
+  "title": "Every post in the Joined Verse feed, of every Verse type (Aesthetic, Reader, Showcase, Channel Hub and older pre-recipe Verses), has a vertical ellipsis at the top right of its own container. Aesthetic's existing ellipsis is the reference. Size it to match the post's stats icons, neither oversized n",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-05.2",
+  "section": "5. Post menu on every Joined Verse feed post",
+  "title": "The ellipsis opens a small menu with Report and Save for every post. Save uses the existing save contract for each post type. Where a type has none, the server provides one",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android; partner server"
+ },
+ {
+  "id": "B5-06.1",
+  "section": "6. Report flow",
+  "title": "Find and fix the app freeze when Report is tapped. Name what runs and why, with file evidence",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android; partner server"
+ },
+ {
+  "id": "B5-06.2",
+  "section": "6. Report flow",
+  "title": "Report opens a centered overlay: 80% of the screen height, spread equally from the center, pure black, with a thin border and a moderate corner radius",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-06.3",
+  "section": "6. Report flow",
+  "title": "Contents, in order: • a title; • single-choice reasons: Spam · Harassment or bullying · Hate speech · Violence or gore · Nudity or sexual content · Child sexual abuse material (CSAM) · Self-harm or suicide · Copyright or intellectual property · Misinformation · Other; • an \"Additional information\" f",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-06.4",
+  "section": "6. Report flow",
+  "title": "On success, the Rora toast \"Report sent\" appears with an animated checkmark and the overlay closes. On failure, the red-X toast shows a user-friendly error and the overlay keeps what was entered",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-06.5",
+  "section": "6. Report flow",
+  "title": "The report is stored with its reason category and lands in the admin portal's Reports, which can be filtered and grouped by reason. Each report shows the post, Verse, reporter and time. Moderators review it and decide (remove or keep), and the decision is recorded",
+  "owners": [
+   "server"
+  ],
+  "state": "open",
+  "note": "lead server"
+ },
+ {
+  "id": "B5-06.6",
+  "section": "6. Report flow",
+  "title": "Every Main item that already has a Report action uses this same overlay",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-07.1",
+  "section": "7. Rora toast",
+  "title": "Refine Rora's internal toast in look and motion: • success = an animated checkmark with a short label (\"Sent\", \"Copied\", \"Report sent\", \"Reported\", \"Joined\"); • failure = an animated red X with a short user-friendly error. Only for outcomes of user actions (U1)",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-07.2",
+  "section": "7. Rora toast",
+  "title": "Joining a Verse from a share prompt or a Verse preview shows a celebratory toast",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-08.1",
+  "section": "8. Verse titles in their native font",
+  "title": "Each Verse bundle title in the Joined Verse feed (for example the Aesthetic or Reader bundle) is set in that Verse's native title font, not a generic font for all",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android; partner server"
+ },
+ {
+  "id": "B5-08.2",
+  "section": "8. Verse titles in their native font",
+  "title": "Each Profile Verse post shows its Verse title in the Verse's native title font. Only the font changes, not the size or anything else",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-09.1",
+  "section": "9. Share overlay for Verse posts",
+  "title": "The overall share overlay title is a little bigger and lighter in weight",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-09.2",
+  "section": "9. Share overlay for Verse posts",
+  "title": "Internal sharing comes first and external below it (they swap places)",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-09.3",
+  "section": "9. Share overlay for Verse posts",
+  "title": "The internal section is titled \"Share with friends\" (was \"Share in Rora\"), a little bigger and lighter, and the metadata line beneath it is removed",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-09.4",
+  "section": "9. Share overlay for Verse posts",
+  "title": "The share overlay shows the native post preview for every Verse type, as Aesthetic does now. Find and fix why Reader posts don't show",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android; partner server"
+ },
+ {
+  "id": "B5-09.5",
+  "section": "9. Share overlay for Verse posts",
+  "title": "Internal sharing works for posts of every Verse type. Today only Aesthetic works; find out why",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android; partner server"
+ },
+ {
+  "id": "B5-09.6",
+  "section": "9. Share overlay for Verse posts",
+  "title": "Friends are multi-select by default. A Send button sits in a button island, centered horizontally at the bottom of the container. Sending shows the Rora toast \"Sent\"",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-09.7",
+  "section": "9. Share overlay for Verse posts",
+  "title": "The recipient sees the shared post in DMs as the post itself (a post card, as Aesthetic shares appear today), for every Verse type",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android; partner server"
+ },
+ {
+  "id": "B5-09.8",
+  "section": "9. Share overlay for Verse posts",
+  "title": "If the recipient is a member of that Verse and taps the card, the post opens in a centered overlay. They can interact exactly as in the Joined feed: like, comment (opening the same comment overlay), share, and the Report/Save menu",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-09.9",
+  "section": "9. Share overlay for Verse posts",
+  "title": "If the recipient is not a member of a public Verse, tapping shows a prompt with Join, Cancel and Preview: • Join joins and opens the post; • Preview opens the Verse preview, where they can join; • joining either way shows the celebratory toast",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android; partner server"
+ },
+ {
+  "id": "B5-09.10",
+  "section": "9. Share overlay for Verse posts",
+  "title": "If the Verse is invite-only or first generation and the recipient is not a member, the DM shows a locked \"Invite-only Verse\" card (owner decision). Tapping it says the Verse is invite-only and offers only Close: no preview, no join, and no content in the payload. The server enforces this",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead server; partner android"
+ },
+ {
+  "id": "B5-09.11",
+  "section": "9. Share overlay for Verse posts",
+  "title": "External sharing is one row of six circular icon buttons, each with its name below: Copy link · Share to · Instagram · TikTok · X · Discord",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-09.12",
+  "section": "9. Share overlay for Verse posts",
+  "title": "Copy link copies the post link and shows the Rora toast \"Copied\"",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-09.13",
+  "section": "9. Share overlay for Verse posts",
+  "title": "Share to replaces the broken \"share with app\" and opens the phone's own native share sheet with the link",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead android; partner imac"
+ },
+ {
+  "id": "B5-09.14",
+  "section": "9. Share overlay for Verse posts",
+  "title": "Instagram, TikTok, X and Discord open the installed app, or that service's website if the app isn't installed. • Android: the link goes straight to the app (targeted share). • iPhone (owner decision): X opens its post composer with the link. Instagram, TikTok and Discord copy the link (Rora toast \"L",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead android; partner imac"
+ },
+ {
+  "id": "B5-09.15",
+  "section": "9. Share overlay for Verse posts",
+  "title": "Shared links unfurl as a rich preview card, as a YouTube link does: the post image or video thumbnail, the post or Verse title, and Rora branding. This comes from Open Graph and Twitter Card metadata served on the share URL. A bare link is not enough",
+  "owners": [
+   "server"
+  ],
+  "state": "open",
+  "note": "lead server"
+ },
+ {
+  "id": "B5-09.16",
+  "section": "9. Share overlay for Verse posts",
+  "title": "A Rora post link opens the Rora app directly on that post when the app is installed (Android App Links, iOS Universal Links). Otherwise the website shows the post, with membership rules applied. The app-store redirect waits for store registration and is out of scope. Domain, hosting, DNS and environ",
+  "owners": [
+   "server",
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead server; partner android, imac"
+ },
+ {
+  "id": "B5-09.17",
+  "section": "9. Share overlay for Verse posts",
+  "title": "A deep-link tap lands directly on its destination, cold or warm, following the owner's deep-link rules (no intermediate screens). Verify it frame by frame",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead android; partner imac"
+ },
+ {
+  "id": "B5-10.1",
+  "section": "10. Profile share overlay",
+  "title": "The profile share overlay gets everything in §9 for the profile link: the six-button external row, Copy link and Share to, app handling, the rich preview, deep links, multi-select and the Send island",
+  "owners": [
+   "server",
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead android; partner server, imac"
+ },
+ {
+  "id": "B5-10.2",
+  "section": "10. Profile share overlay",
+  "title": "The order is the reverse of Verse posts: external first, internal second",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-10.3",
+  "section": "10. Profile share overlay",
+  "title": "The internal section is titled \"Share profile within Rora\". It has a search bar that finds any Rora user by username, with candidates appearing as the user types, the same way the main Search does, styled like \"Share with friends\". Multi-select, Send island, \"Sent\" toast",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android; partner server"
+ },
+ {
+  "id": "B5-10.4",
+  "section": "10. Profile share overlay",
+  "title": "Keep the profile banner background in this overlay, and apply the §9 title refinements",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-11.1",
+  "section": "11. Messages: media attachments",
+  "title": "Image previews before sending show no file name. Each image fills its square preview container completely",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-11.2",
+  "section": "11. Messages: media attachments",
+  "title": "The remove (X) control is smaller, a subtle red, and sits at the bottom right of each preview",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-11.3",
+  "section": "11. Messages: media attachments",
+  "title": "Drag a preview to reorder it (first becomes second and vice versa)",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead android; partner imac"
+ },
+ {
+  "id": "B5-11.4",
+  "section": "11. Messages: media attachments",
+  "title": "On Send, the images appear in the chat at once as one Discord-style group (a grid, in the chosen order) that still looks like it is sending, while upload and checks run in the background. A failure follows the §1 pattern: red, with Retry · Report bug",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android; partner server"
+ },
+ {
+  "id": "B5-11.5",
+  "section": "11. Messages: media attachments",
+  "title": "Videos behave the same: no file name, fill, X, reorder and grouped send",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-12.1",
+  "section": "12. Verse Library",
+  "title": "Remove the \"Refresh library\" button at the top. The Library refreshes automatically in the background (U2)",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-12.2",
+  "section": "12. Verse Library",
+  "title": "Aesthetic Verse leaves First generation and becomes Public, not invite-only, because every new Rora user is joined to it automatically. This reverses B4's members-only setting for Aesthetic only. It is a production data change, made under the owner's grant",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead server; partner android"
+ },
+ {
+  "id": "B5-12.3",
+  "section": "12. Verse Library",
+  "title": "The Car, Tech and Anime Verses move into a new Predefined section",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead server; partner android"
+ },
+ {
+  "id": "B5-12.4",
+  "section": "12. Verse Library",
+  "title": "Sections appear in this order: Predefined → Public → Invite-only → First generation, with Verses A–Z within each (owner decision)",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android; partner server"
+ },
+ {
+  "id": "B5-13.1",
+  "section": "13. Create Verse",
+  "title": "Swiping back from Create Verse returns the user to where they were before, on both phones",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead android; partner imac"
+ },
+ {
+  "id": "B5-13.2",
+  "section": "13. Create Verse",
+  "title": "The Assemble Verse button uses the same deep maroon red as the Verse section, not pink",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-14.1",
+  "section": "14. Overview: Deactivate",
+  "title": "Find out what Deactivate does today and whether it works, with file and data evidence",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead server; partner android"
+ },
+ {
+  "id": "B5-14.2",
+  "section": "14. Overview: Deactivate",
+  "title": "Intended behaviour: Deactivate makes the user's own Verse subaccount dormant, so it no longer appears in that Verse until reactivated. It is reversible. Account and persona state is sensitive under AGENTS.md: write the change, explain it, and ask before applying it",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead server; partner android"
+ },
+ {
+  "id": "B5-14.3",
+  "section": "14. Overview: Deactivate",
+  "title": "The option is not offered for Verses the user owns, because deactivating would affect the other members. The server enforces this too",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android; partner server"
+ },
+ {
+  "id": "B5-15.1",
+  "section": "15. Profile: Verse posts and their comments",
+  "title": "Covered by B5-08.2 (the Verse title in its native font). Track it there",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-15.2",
+  "section": "15. Profile: Verse posts and their comments",
+  "title": "The metadata message and Refresh comments are removed here too (§2), to make room",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-15.3",
+  "section": "15. Profile: Verse posts and their comments",
+  "title": "The expand icon becomes the two-diagonal-arrows icon",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-15.4",
+  "section": "15. Profile: Verse posts and their comments",
+  "title": "At most three comments show at a time. If there are more, they scroll inside the comment container",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-15.5",
+  "section": "15. Profile: Verse posts and their comments",
+  "title": "Add a thin but moderate gap between the comment container and the input field, the same as the gap between comments",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-15.6",
+  "section": "15. Profile: Verse posts and their comments",
+  "title": "A focused input field gets a thin white border instead of blue",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-15.7",
+  "section": "15. Profile: Verse posts and their comments",
+  "title": "When the input is focused and the keyboard opens, the page scrolls automatically so the input sits directly above the keyboard with a small gap. They must not touch",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead android; partner imac"
+ },
+ {
+  "id": "B5-15.8",
+  "section": "15. Profile: Verse posts and their comments",
+  "title": "Comment rows: • a larger avatar; • the display name in the same font the profile uses for display names; • when the post's author comments, \"Author\" follows their display name, small and grey",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android; partner server"
+ },
+ {
+  "id": "B5-16.1",
+  "section": "16. Connections area: Verse Activity · Connections · Friends Activity",
+  "title": "The blurred container no longer scrolls itself and respects the outer container's padding. Only the content inside it scrolls. This applies to all three tabs",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-16.2",
+  "section": "16. Connections area: Verse Activity · Connections · Friends Activity",
+  "title": "The tab titles become \"Verse Activity\", a connections icon (replacing \"Connections\") and \"Friends Activity\". A title never wraps: reduce its size so it fits on one row with its activity dot",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-16.3",
+  "section": "16. Connections area: Verse Activity · Connections · Friends Activity",
+  "title": "The activity dot is lime green when active (was teal), with no number",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-16.4",
+  "section": "16. Connections area: Verse Activity · Connections · Friends Activity",
+  "title": "Verse Activity: • remove the inner \"Verse activity\" title at the top; • remove the \"Published: 4 · Cases: 2\" line at the bottom, which is redundant with the timeline; • what remains is Active now, the Today timeline and the last-seen info, fitting without internal scrolling",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-16.5",
+  "section": "16. Connections area: Verse Activity · Connections · Friends Activity",
+  "title": "Connections: remove the \"Connections\" title and the refresh button at the top of the blurred container. The content scrolls inside it",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-16.6",
+  "section": "16. Connections area: Verse Activity · Connections · Friends Activity",
+  "title": "Friends Activity: remove the title and the refresh button. The content scrolls inside the blurred container",
+  "owners": [
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android"
+ },
+ {
+  "id": "B5-16.7",
+  "section": "16. Connections area: Verse Activity · Connections · Friends Activity",
+  "title": "All three tabs refresh automatically (U2)",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "lead android; partner server"
+ },
+ {
+  "id": "B5-17.1",
+  "section": "17. Polish",
+  "title": "Fix any clipping, or rough or jumpy animation, found in the areas above or seen along the way. Record each one in the ledger",
+  "owners": [
+   "server",
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead android; partner imac, server"
+ },
+ {
+  "id": "B5-P.1",
+  "section": "P. Performance",
+  "title": "Add no new jank: • background refreshes are throttled and cheap; • zoom, drag-reorder and the toast animations run smoothly on both phones; • optimistic sends never block input",
+  "owners": [
+   "server",
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead android; partner server, imac"
+ },
+ {
+  "id": "B5-R.1",
+  "section": "R. Release, preservation and coexistence",
+  "title": "Reviews bind to exact commits. iMac reviews the client candidate and every server-source. The server reviews every ios-source",
+  "owners": [
+   "server",
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead server; partner android, imac"
+ },
+ {
+  "id": "B5-R.2",
+  "section": "R. Release, preservation and coexistence",
+  "title": "The server assembles one combined R on server/main-batch5-r, with one release proposal that bundles every production step: • SQL and migrations, each with its sensitivity; • the backend deploy; • the web and domain steps for deep links and link previews. The owner deploys it, or grants the server's ",
+  "owners": [
+   "server"
+  ],
+  "state": "open",
+  "note": "lead server"
+ },
+ {
+  "id": "B5-R.3",
+  "section": "R. Release, preservation and coexistence",
+  "title": "Deployment is verified read-only before any phone install",
+  "owners": [
+   "server"
+  ],
+  "state": "open",
+  "note": "lead server"
+ },
+ {
+  "id": "B5-R.4",
+  "section": "R. Release, preservation and coexistence",
+  "title": "Both phones install the same R in place, under the owner's phones-available terms, with fresh before and after preservation evidence (Android account 30; iPhone account 28 with all its drafts)",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead android, imac"
+ },
+ {
+  "id": "B5-R.5",
+  "section": "R. Release, preservation and coexistence",
+  "title": "Nothing is uninstalled, data-cleared, force-logged-out or account-switched. No real sends (U3)",
+  "owners": [
+   "server",
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead all"
+ },
+ {
+  "id": "B5-R.6",
+  "section": "R. Release, preservation and coexistence",
+  "title": "Coexistence (coexistence.md): • B5 sources contain no Verse-lane commits; • every Verse-lane file B5 touches is declared in the handoff; • every contact with Verse-lane work is reported",
+  "owners": [
+   "server",
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "lead all"
+ },
+ {
+  "id": "B5-R.7",
+  "section": "R. Release, preservation and coexistence",
+  "title": "The final report gives a result for every ID, kept separate: implemented · independently reviewed · installed and observed (Android / iPhone) · unverified or blocked. It also lists the Verse-lane contacts",
+  "owners": [
+   "server"
+  ],
+  "state": "open",
+  "note": "lead server"
+ }
+]

@@ -1,0 +1,1193 @@
+{
+ "batch_id": "MAIN-B5",
+ "revision": 1,
+ "approved_by": "owner (registered by the owner from the B5 preparation package)",
+ "objectives": [
+  "Implement all 17 sections of Rora Main Refinement Batch 5 (docs/batch5/requirements.md) plus the performance, release, preservation and coexistence rules, each agent within its role",
+  "Independent review of the complete client candidate, the backend changes and the native changes; bounded correction loops",
+  "One exact combined R assembled by the server, deployed or confirmed by the owner, verified, built and installed in place on both phones, with independent receipts and a final per-ID report"
+ ],
+ "acceptance_checks": [
+  "Every B5 ID (docs/batch5/requirements.md) is implemented with evidence, or reported not done / unverified / blocked with the reason",
+  "Reviews bind to exact commits: client-review on the final candidate, server-review and server-complete on the final server-source, ios-review and ios-complete on the final ios-source",
+  "Both phones run the same combined R installed in place, with fresh preservation evidence and independent receipts bound to R",
+  "No agent pushed main or deployed through the relay; production changes followed the owner-approved release proposal and Backend live confirmation; deploy-verified receipt exists for R",
+  "No Verse-lane commit in any B5 source; every Verse-lane file touched and every contact is declared"
+ ],
+ "exclusions": [
+  "Pushing main or any branch production deploys from; triggering any production deploy, environment change or production migration through the relay",
+  "Uninstalling the app, clearing app data, forced logout or account switch on a phone; installing during active owner use",
+  "Creating real messages, comments, shares, likes, joins, moderation reports, bug reports or notifications to test",
+  "Editing another role's files (shared client = android; iOS native = imac; backend and admin portal = server); work outside the Batch 5 scope goes into your handoff as unresolved",
+  "Using, merging or building from Verse-lane branches or worktrees; editing Verse-lane territory beyond what a B5 requirement needs, undeclared (docs/batch5/coexistence.md)",
+  "Restarting shared agent daemons/app-servers or touching other checkouts and interactive sessions",
+  "Replaying 0947aa67 or 20dcb1ce; disturbing Photo312/event1917, Video323/event1928 or closed recovery evidence"
+ ],
+ "roles": {
+  "server": {
+   "worktree": "rora",
+   "machine": "rora-Server (Ubuntu WSL2)",
+   "may_post": [
+    "source-ready",
+    "review-pass",
+    "changes-required",
+    "blocked",
+    "informational"
+   ],
+   "capabilities": [
+    "server-dev",
+    "review",
+    "assemble",
+    "verify"
+   ],
+   "responsibility": "backend contracts and corrections (reporting and admin portal, bug reports, share payloads and membership, link previews and deep links, library catalog, deactivate, attachments, refresh), independent review of iOS-native changes, combined assembly with the release proposal, deployment verification and final reconciliation",
+   "brief_sha256": "40b4ea8c5754513c229b7e4d74bd30857c8cacde88e599beea00b7a2e6bbc9e1"
+  },
+  "android": {
+   "worktree": "rora",
+   "machine": "JOSH-LAPTOP (Windows)",
+   "may_post": [
+    "source-ready",
+    "changes-required",
+    "installed",
+    "blocked",
+    "informational"
+   ],
+   "capabilities": [
+    "client-dev",
+    "android-release"
+   ],
+   "responsibility": "shared React/CSS client for both phones, Android-native share and App Links, the requirement ledger, and Android delivery",
+   "brief_sha256": "ae34803a7267818073ee1252bb3c73a12816f656f616168f45dc40b3e4b8d3d5"
+  },
+  "imac": {
+   "worktree": "rora",
+   "machine": "Mortons-iMac (Xcode)",
+   "may_post": [
+    "source-ready",
+    "review-pass",
+    "changes-required",
+    "installed",
+    "blocked",
+    "informational"
+   ],
+   "capabilities": [
+    "ios-dev",
+    "review",
+    "ios-release"
+   ],
+   "responsibility": "iOS-native share, app handoff and Universal Links, iPhone gesture/keyboard evidence, independent review of client candidates and backend publications, and iPhone delivery",
+   "brief_sha256": "6c109e316438b821b79fe61c0bb5ddc45e64b581181bad1f809e5479049f00ae"
+  }
+ },
+ "sources": {
+  "server-source": "server",
+  "server-progress": "server",
+  "combined-source": "server",
+  "client-progress": "android",
+  "client-candidate": "android",
+  "ios-source": "imac",
+  "ios-progress": "imac"
+ },
+ "devices": {
+  "android-phone": {
+   "machine": "JOSH-LAPTOP",
+   "owner": "android",
+   "preserve": "account30 session, all legitimate drafts and pending work; upgrade in place; fresh inspection at install time"
+  },
+  "iphone": {
+   "machine": "Mortons-iMac",
+   "owner": "imac",
+   "preserve": "account28 session, all legitimate drafts and pending work (25 at B4 close); upgrade in place; fresh inspection at install time"
+  }
+ },
+ "production": {
+  "allowed": false,
+  "note": "Production deployment is the owner's: the server publishes a release proposal with the combined R; the owner deploys (or grants the server's direct session to, outside the relay), or confirms nothing server-side changed, and confirms Backend live; the server then verifies the deployment read-only. No agent pushes main."
+ },
+ "budgets": {
+  "max_turns_per_role": 45,
+  "turn_timeout_minutes": 180,
+  "max_attempts": 2,
+  "max_cycles": 4,
+  "retry_backoff_seconds": [
+   120,
+   600
+  ]
+ },
+ "brief": {
+  "title": "Rora Main Refinement Batch 5",
+  "sha256": "c4fb5637c55dce20289bf8971df5b53389d4f300ac92b183323c6623e78d0e7b",
+  "text": "# MAIN-B5: Rora Main Refinement Batch 5 (batch brief)\n\nRelay context: github.com/iamnaym0ri/rora-relay branch prep/main-b5, docs/batch5/ (read-only checkout on your machine; path in your role brief).\nBaseline: R3 410590b876cda4a004462c2a02d66b242d098b1c (B4's delivered combined build). Branch from ce477fc694f2805db541b2a8eec67dae869cd584. Rora repository: github.com/iamnaym0ri/rora.\nYour standing rules are your role brief (this thread's developer instructions). Phone terms come only from the owner's \"phones-available\" request. The coordinator's directives and notes carry the owner's current guidance.\nBelow: the requirements (also the ledger seed), the Verse-lane coexistence rules, the baseline pins, and the owner's own words (verbatim; they win where the requirements differ).\n\n\n# MAIN-B5: Rora Main Refinement Batch 5 (requirements)\n\nThe coordinator synthesized these from the owner's words (`owner-words.md`, verbatim) and the owner's answers of 2026-10-17 (at the end). **The owner's words are the intent:** where this text and the owner's words differ, the owner's words win, and you flag the difference in your handoff.\n\n- **Code baseline:** R3 `410590b876cda4a004462c2a02d66b242d098b1c`. This is B4's delivered combined build, installed on both phones.\n- **Branch from:** `ce477fc694f2805db541b2a8eec67dae869cd584`, the tip of `server/main-batch4-r`. It is R3 plus the B4 final report, documentation only.\n- **Repository:** `github.com/iamnaym0ri/rora`.\n\n**In scope:** Rora Main's own surfaces.\n- the Joined Verse feed: the Verse bundles in Main's Feed;\n- the comment and discussion overlays;\n- Share;\n- Messages;\n- the Verse section (Library, Create Verse);\n- Overview, Profile and Connections;\n- the backend and admin-portal pieces those surfaces need.\n\n**Out of scope:** the insides of the Verse recipes (Channel Hub, Reader, Showcase UI, the command panel). They belong to a separate **Verse lane** that runs at the same time outside this batch. Read `coexistence.md` before you touch any file near a Verse entry point.\n\nThis file is also the ledger seed. Each table row is one stable requirement ID. Android seeds the live ledger (`docs/reports/main-batch5/ledger.md`) from these rows and adds the state columns.\n- **Lead** = the role that delivers the requirement.\n- **Partner** = the roles that supply contracts, native work or evidence.\n\n## Universal rules (apply to every section)\n\n- **U1. Rora toast.** \"Rora toast\" means Rora's own in-app toast (§7). The owner now wants toasts for the outcomes of user actions: sent, copied, reported, joined, and a user-friendly error. This replaces the earlier \"no toasts\" preference for those outcomes only. Errors that are not the outcome of a user action stay in place, where they occur.\n- **U2. Automatic refresh.** Every manual Refresh control this batch removes is replaced by a background refresh:\n  - it runs on open, on resume or focus, and periodically or in realtime where the existing contracts allow;\n  - it never resets scroll position, an open composer or a selection;\n  - it shows no banner and no spinner bar.\n- **U3. No real actions.** Never create real reports, shares, messages, comments, likes, joins or bug reports to test. Use isolated fixtures.\n- **U4. Preserve.** Keep intact:\n  - reliable-action semantics: same operation ID and payload, status-first recovery, never a blind resend;\n  - authorization and membership rules: members-only Verses stay invisible to non-members;\n  - session preservation, focus ownership and modal isolation;\n  - B4's native iPhone fix: the Main-scoped outer-scroll hold in `SceneDelegate.swift`.\n- **U5. Finish.** Every visual change must look right on both phones at real sizes, in Rora's pure-black style, with no clipping and smooth motion (no jumps or flashes).\n\n## 1. Comment, reply and edit delivery state\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-01.1 | Remove the status banner at the top of the comment overlay that announces pending checks (\"checking previous changes…\" and similar) in every Joined Verse feed comment overlay | android | |\n| B5-01.2 | Sending an edit shows the edited text in place at once, greyed while delivery runs. On success it turns normal (white). On failure it turns red, followed by two plain-word actions, \"Retry\" and \"Report bug\" (words acting as buttons: no underline, no button chrome) | android | |\n| B5-01.3 | The same pending, success and failure presentation applies to replies (the owner asked to confirm this) and, for consistency, to new top-level comments | android | |\n| B5-01.4 | \"Retry\" re-runs the same operation through the reliable-action path: same operation ID and payload, status-first when the outcome was uncertain. Never a resend under a new ID | android | server |\n| B5-01.5 | \"Report bug\" files one bug report to the admin portal's **Bug Reports**, with the failure details attached automatically: operation type and ID, surface, error class, app version, platform. Message content is attached only as far as the existing bug-report policy allows. Then the Rora toast \"Reported\" appears with an animated checkmark | server | android |\n| B5-01.6 | The \"edited\" marker moves from the timestamp to the end of the message text: small, grey, inline after the last word. This applies to every comment, reply and discussion message in Main and Profile | android | |\n\n## 2. Comment overlay clean-up and automatic refresh\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-02.1 | Remove the metadata message \"This view may not include every comment…\" (and its variants) from every comment and discussion overlay: the Joined Verse feed for every Verse type (including the Aesthetic comments overlay), Profile Verse post comments, and any other Main comment surface | android | |\n| B5-02.2 | Remove the \"Refresh comments\" control everywhere. Comments refresh automatically in the background (U2): new comments, edits and deletions appear while the overlay is open, with no user action | android | server |\n| B5-02.3 | Remove \"Only replies in this view are counted\" (and its variants) from every comment section and overlay | android | |\n\n## 3. Relative timestamps\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-03.1 | Comment, reply and discussion timestamps use Instagram-style ages, which update while visible: 1s…59s, 1m…59m, 1h…23h, 1d…6d, 1w…4w, then a date (\"1 Jan\", \"23 Feb\", \"14 Dec\"). A date from an earlier year adds the year (\"14 Dec 2025\"; coordinator default) | android | |\n| B5-03.2 | One shared formatter is used everywhere comment-like timestamps appear in Main and Profile, with no diverging copies | android | |\n\n## 4. Pinch zoom on media in the Joined Verse feed\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-04.1 | Page and platform zoom stay disabled throughout Rora on both phones, with no viewport-zoom regression | android | imac |\n| B5-04.2 | Pinching an image in the Joined Verse feed zooms it Instagram-style:<br>• the image lifts above the feed and follows both fingers (scale, and pan around the pinch point), while the rest of the screen dims;<br>• on release it animates smoothly back to its place and size;<br>• there are no side effects: no scroll jump, accidental like, open or tap-through.<br>Research Instagram's behaviour and match it | android | imac |\n| B5-04.3 | Videos zoom the same way, keeping their play or pause state | android | imac |\n| B5-04.4 | Zoom works on the posts of every Verse type in the Joined feed. On iPhone it must not fight the B4 native outer-scroll hold. B4 recorded \"pinch zoom on Main anchors top-left\" as untested, so check it | android | imac |\n\n## 5. Post menu on every Joined Verse feed post\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-05.1 | Every post in the Joined Verse feed, of every Verse type (Aesthetic, Reader, Showcase, Channel Hub and older pre-recipe Verses), has a vertical ellipsis at the top right of its own container. Aesthetic's existing ellipsis is the reference. Size it to match the post's stats icons, neither oversized nor tiny | android | |\n| B5-05.2 | The ellipsis opens a small menu with **Report** and **Save** for every post. Save uses the existing save contract for each post type. Where a type has none, the server provides one | android | server |\n\n## 6. Report flow\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-06.1 | Find and fix the app freeze when Report is tapped. Name what runs and why, with file evidence | android | server |\n| B5-06.2 | Report opens a centered overlay: 80% of the screen height, spread equally from the center, pure black, with a thin border and a moderate corner radius | android | |\n| B5-06.3 | Contents, in order:<br>• a title;<br>• single-choice reasons: Spam · Harassment or bullying · Hate speech · Violence or gore · Nudity or sexual content · Child sexual abuse material (CSAM) · Self-harm or suicide · Copyright or intellectual property · Misinformation · Other;<br>• an \"Additional information\" field;<br>• the **Report** button, at the very end.<br>Choosing **Other** makes additional information required, and Report stays disabled with the reason shown in place until it is filled. The owner named gore, CSAM, copyright and other; the rest of the list is the coordinator's default | android | |\n| B5-06.4 | On success, the Rora toast \"Report sent\" appears with an animated checkmark and the overlay closes. On failure, the red-X toast shows a user-friendly error and the overlay keeps what was entered | android | |\n| B5-06.5 | The report is stored with its reason category and lands in the admin portal's **Reports**, which can be filtered and grouped by reason. Each report shows the post, Verse, reporter and time. Moderators review it and decide (remove or keep), and the decision is recorded | server | |\n| B5-06.6 | Every Main item that already has a Report action uses this same overlay | android | |\n\nThe **server** owns `rora-admin-portal/**` in this batch. Test only with isolated fixtures (U3).\n\n## 7. Rora toast\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-07.1 | Refine Rora's internal toast in look and motion:<br>• success = an animated checkmark with a short label (\"Sent\", \"Copied\", \"Report sent\", \"Reported\", \"Joined\");<br>• failure = an animated red X with a short user-friendly error.<br>Only for outcomes of user actions (U1) | android | |\n| B5-07.2 | Joining a Verse from a share prompt or a Verse preview shows a celebratory toast | android | |\n\n## 8. Verse titles in their native font\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-08.1 | Each Verse bundle title in the Joined Verse feed (for example the Aesthetic or Reader bundle) is set in that Verse's native title font, not a generic font for all | android | server |\n| B5-08.2 | Each Profile Verse post shows its Verse title in the Verse's native title font. Only the font changes, not the size or anything else | android | |\n\n## 9. Share overlay for Verse posts\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-09.1 | The overall share overlay title is a little bigger and lighter in weight | android | |\n| B5-09.2 | Internal sharing comes first and external below it (they swap places) | android | |\n| B5-09.3 | The internal section is titled **\"Share with friends\"** (was \"Share in Rora\"), a little bigger and lighter, and the metadata line beneath it is removed | android | |\n| B5-09.4 | The share overlay shows the native post preview for every Verse type, as Aesthetic does now. Find and fix why Reader posts don't show | android | server |\n| B5-09.5 | Internal sharing works for posts of every Verse type. Today only Aesthetic works; find out why | android | server |\n| B5-09.6 | Friends are multi-select by default. A **Send** button sits in a button island, centered horizontally at the bottom of the container. Sending shows the Rora toast \"Sent\" | android | |\n| B5-09.7 | The recipient sees the shared post in DMs as the post itself (a post card, as Aesthetic shares appear today), for every Verse type | android | server |\n| B5-09.8 | If the recipient **is a member** of that Verse and taps the card, the post opens in a centered overlay. They can interact exactly as in the Joined feed: like, comment (opening the same comment overlay), share, and the Report/Save menu | android | |\n| B5-09.9 | If the recipient **is not a member of a public Verse**, tapping shows a prompt with **Join**, **Cancel** and **Preview**:<br>• Join joins and opens the post;<br>• Preview opens the Verse preview, where they can join;<br>• joining either way shows the celebratory toast | android | server |\n| B5-09.10 | If the Verse is **invite-only or first generation** and the recipient is not a member, the DM shows a locked \"Invite-only Verse\" card (owner decision). Tapping it says the Verse is invite-only and offers only Close: no preview, no join, and no content in the payload. The server enforces this | server | android |\n| B5-09.11 | External sharing is one row of six circular icon buttons, each with its name below: **Copy link · Share to · Instagram · TikTok · X · Discord** | android | |\n| B5-09.12 | Copy link copies the post link and shows the Rora toast \"Copied\" | android | |\n| B5-09.13 | **Share to** replaces the broken \"share with app\" and opens the phone's own native share sheet with the link | android | imac |\n| B5-09.14 | Instagram, TikTok, X and Discord open the installed app, or that service's website if the app isn't installed.<br>• **Android:** the link goes straight to the app (targeted share).<br>• **iPhone** (owner decision): X opens its post composer with the link. Instagram, TikTok and Discord copy the link (Rora toast \"Link copied — paste it in a chat\") and then open the app or website | android | imac |\n| B5-09.15 | Shared links unfurl as a rich preview card, as a YouTube link does: the post image or video thumbnail, the post or Verse title, and Rora branding. This comes from Open Graph and Twitter Card metadata served on the share URL. A bare link is not enough | server | |\n| B5-09.16 | A Rora post link opens the Rora app directly on that post when the app is installed (Android App Links, iOS Universal Links). Otherwise the website shows the post, with membership rules applied. The app-store redirect waits for store registration and is out of scope. Domain, hosting, DNS and environment steps go in the release proposal as owner actions | server | android, imac |\n| B5-09.17 | A deep-link tap lands directly on its destination, cold or warm, following the owner's deep-link rules (no intermediate screens). Verify it frame by frame | android | imac |\n\n## 10. Profile share overlay\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-10.1 | The profile share overlay gets everything in §9 for the profile link: the six-button external row, Copy link and Share to, app handling, the rich preview, deep links, multi-select and the Send island | android | server, imac |\n| B5-10.2 | The order is the reverse of Verse posts: **external first**, internal second | android | |\n| B5-10.3 | The internal section is titled **\"Share profile within Rora\"**. It has a search bar that finds any Rora user by username, with candidates appearing as the user types, the same way the main Search does, styled like \"Share with friends\". Multi-select, Send island, \"Sent\" toast | android | server |\n| B5-10.4 | Keep the profile banner background in this overlay, and apply the §9 title refinements | android | |\n\n## 11. Messages: media attachments\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-11.1 | Image previews before sending show no file name. Each image fills its square preview container completely | android | |\n| B5-11.2 | The remove (X) control is smaller, a subtle red, and sits at the bottom right of each preview | android | |\n| B5-11.3 | Drag a preview to reorder it (first becomes second and vice versa) | android | imac |\n| B5-11.4 | On Send, the images appear in the chat at once as one Discord-style group (a grid, in the chosen order) that still looks like it is sending, while upload and checks run in the background. A failure follows the §1 pattern: red, with Retry · Report bug | android | server |\n| B5-11.5 | Videos behave the same: no file name, fill, X, reorder and grouped send | android | |\n\n## 12. Verse Library\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-12.1 | Remove the \"Refresh library\" button at the top. The Library refreshes automatically in the background (U2) | android | |\n| B5-12.2 | Aesthetic Verse leaves First generation and becomes **Public**, not invite-only, because every new Rora user is joined to it automatically. This reverses B4's members-only setting for Aesthetic only. It is a production data change, made under the owner's grant | server | android |\n| B5-12.3 | The Car, Tech and Anime Verses move into a new **Predefined** section | server | android |\n| B5-12.4 | Sections appear in this order: **Predefined → Public → Invite-only → First generation**, with Verses A–Z within each (owner decision) | android | server |\n\n## 13. Create Verse\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-13.1 | Swiping back from Create Verse returns the user to where they were before, on both phones | android | imac |\n| B5-13.2 | The **Assemble Verse** button uses the same deep maroon red as the Verse section, not pink | android | |\n\n## 14. Overview: Deactivate\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-14.1 | Find out what Deactivate does today and whether it works, with file and data evidence | server | android |\n| B5-14.2 | Intended behaviour: Deactivate makes the user's own Verse subaccount **dormant**, so it no longer appears in that Verse until reactivated. It is reversible. Account and persona state is sensitive under AGENTS.md: write the change, explain it, and ask before applying it | server | android |\n| B5-14.3 | The option is not offered for Verses the user owns, because deactivating would affect the other members. The server enforces this too | android | server |\n\n## 15. Profile: Verse posts and their comments\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-15.1 | Covered by B5-08.2 (the Verse title in its native font). Track it there | android | |\n| B5-15.2 | The metadata message and Refresh comments are removed here too (§2), to make room | android | |\n| B5-15.3 | The expand icon becomes the two-diagonal-arrows icon | android | |\n| B5-15.4 | At most three comments show at a time. If there are more, they scroll inside the comment container | android | |\n| B5-15.5 | Add a thin but moderate gap between the comment container and the input field, the same as the gap between comments | android | |\n| B5-15.6 | A focused input field gets a thin white border instead of blue | android | |\n| B5-15.7 | When the input is focused and the keyboard opens, the page scrolls automatically so the input sits directly above the keyboard with a small gap. They must not touch | android | imac |\n| B5-15.8 | Comment rows:<br>• a larger avatar;<br>• the display name in the same font the profile uses for display names;<br>• when the post's author comments, \"Author\" follows their display name, small and grey | android | server |\n\n## 16. Connections area: Verse Activity · Connections · Friends Activity\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-16.1 | The blurred container no longer scrolls itself and respects the outer container's padding. Only the content inside it scrolls. This applies to all three tabs | android | |\n| B5-16.2 | The tab titles become \"Verse Activity\", a connections icon (replacing \"Connections\") and \"Friends Activity\". A title never wraps: reduce its size so it fits on one row with its activity dot | android | |\n| B5-16.3 | The activity dot is lime green when active (was teal), with no number | android | |\n| B5-16.4 | Verse Activity:<br>• remove the inner \"Verse activity\" title at the top;<br>• remove the \"Published: 4 · Cases: 2\" line at the bottom, which is redundant with the timeline;<br>• what remains is Active now, the Today timeline and the last-seen info, fitting without internal scrolling | android | |\n| B5-16.5 | Connections: remove the \"Connections\" title and the refresh button at the top of the blurred container. The content scrolls inside it | android | |\n| B5-16.6 | Friends Activity: remove the title and the refresh button. The content scrolls inside the blurred container | android | |\n| B5-16.7 | All three tabs refresh automatically (U2) | android | server |\n\n## 17. Polish\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-17.1 | Fix any clipping, or rough or jumpy animation, found in the areas above or seen along the way. Record each one in the ledger | android | imac, server |\n\n## P. Performance\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-P.1 | Add no new jank:<br>• background refreshes are throttled and cheap;<br>• zoom, drag-reorder and the toast animations run smoothly on both phones;<br>• optimistic sends never block input | android | server, imac |\n\n## R. Release, preservation and coexistence\n\n| ID | Requirement | Lead | Partner |\n|---|---|---|---|\n| B5-R.1 | Reviews bind to exact commits. iMac reviews the client candidate and every server-source. The server reviews every ios-source | server | android, imac |\n| B5-R.2 | The server assembles one combined R on `server/main-batch5-r`, with one release proposal that bundles every production step:<br>• SQL and migrations, each with its sensitivity;<br>• the backend deploy;<br>• the web and domain steps for deep links and link previews.<br>The owner deploys it, or grants the server's direct session to, then confirms Backend live | server | |\n| B5-R.3 | Deployment is verified read-only before any phone install | server | |\n| B5-R.4 | Both phones install the same R in place, under the owner's phones-available terms, with fresh before and after preservation evidence (Android account 30; iPhone account 28 with all its drafts) | android, imac | |\n| B5-R.5 | Nothing is uninstalled, data-cleared, force-logged-out or account-switched. No real sends (U3) | all | |\n| B5-R.6 | Coexistence (`coexistence.md`):<br>• B5 sources contain no Verse-lane commits;<br>• every Verse-lane file B5 touches is declared in the handoff;<br>• every contact with Verse-lane work is reported | all | |\n| B5-R.7 | The final report gives a result for every ID, kept separate: implemented · independently reviewed · installed and observed (Android / iPhone) · unverified or blocked. It also lists the Verse-lane contacts | server | |\n\n## Verification\n\n- **iPhone evidence is physical.** iPhone keyboard placement, pinch zoom, drag reorder and swipe-back need observations on the real device. Desktop WebKit or a mock is not evidence.\n- **Observe after install.** After installing, each phone briefly observes the touched areas on the installed R, read-only (U3).\n- **Report each ID honestly:** implemented, reviewed, installed and observed, or unverified with the reason.\n\n## Owner decisions (2026-10-17, answers to the coordinator)\n\n1. **\"Report bug\"** sends one bug report to the admin portal's Bug Reports, with the failure details attached automatically, then shows the \"Reported\" toast.\n2. **Library:** the sections are Predefined → Public → Invite-only → First generation, with Verses A–Z within each.\n3. **iPhone share to Instagram, TikTok or Discord:** copy the link and open the app (or its website). X takes the link directly. Android hands the link straight to the app.\n4. **Invite-only or first-generation post shared with a non-member:** a locked card offering only Close, with no preview and no join.\n5. **Development installs are allowed.** While working, android and imac may build their B5 development build and install it **in place** on their phone to test with real touch and keyboard. The latest dev build may stay installed until the final combined R replaces it. The usual preservation rules apply:\n   - no uninstall, data clear, logout or account switch;\n   - preserve all drafts and pending work, checked fresh before each install;\n   - never while the owner is using the phone;\n   - call `check_go` first;\n   - record the installed build in the handoff.\n\n**Coordinator defaults the owner may still change:**\n- dates from an earlier year show the year;\n- the report reasons list in B5-06.3;\n- new top-level comments get the same delivery state as edits and replies;\n- toasts are now allowed for user-action outcomes (U1).\n\n\n# MAIN-B5 coexistence with the Verse lane\n\nWhile MAIN-B5 runs, the owner is running a separate **Verse lane**:\n- up to three Claude agents: one on the laptop (Android), one on the server and one on the iMac (iPhone);\n- each working from the owner's own Verse UI brief;\n- coordinated by an **external coordinator**, outside this relay and outside this batch.\n\nThey inspect and correct the three Verse recipes, **Channel Hub, Reader and Showcase** (their UI), and the **command panel** logic. The owner wants each Verse to feel like its own app inside Rora.\n\nYou will never receive their messages, and they are not in your task graph. The two lanes stay out of each other's way by keeping to the rules below.\n\n## Territory\n\n| Lane | Owns |\n|---|---|\n| **Verse lane** | `rora-frontend/src/blocks/features/**` (channel-hub, reader, showcase and the other recipe blocks)<br>`rora-frontend/src/commands/**` (command panel providers, adapters, harness)<br>`rora-frontend/src/designStudio/**`<br>`backend-logic/verseArch/**`<br>`rora-frontend/src/pages/ShowcasePublicPage.jsx` |\n| **MAIN-B5** | `rora-frontend/src/main/**` and `rora-frontend/src/components/**`, except for the entry points below<br>`rora-admin-portal/**`<br>`backend-logic/**` outside `verseArch/`<br>`shared/**` and `infra/**` where the brief requires<br>the native projects |\n\n**Entry points, where the lanes meet.** Collisions are most likely here. Touch these files only as much as a B5 requirement needs:\n- `rora-frontend/src/main/components/renderers/RecipePacketCards.jsx` (how recipe posts render in Main);\n- `rora-frontend/src/main/feed/useVersePresentation.js`, `MainCommentsSheet.jsx`, `commentReadFailure.js` and `joinedVerseBundles.js`;\n- `rora-frontend/src/main/sections/FeedSection.jsx` and `VersesSection.jsx`;\n- `rora-frontend/src/main/utils/verseCatalog.js`;\n- `rora-frontend/src/main/messages/**`, the Look Into files that import recipe code;\n- `rora-frontend/src/main/components/OverviewVerseBackground.jsx`;\n- `rora-frontend/src/pages/VerseCreatorFlow.jsx`;\n- `rora-frontend/src/verses/**` (Verse configs, identity fonts, the Aesthetic phone experience);\n- the route or handler that opens a Verse from Main.\n\n## Rules for B5 agents\n\n1. **B5 branches only.** Work only on your B5 branch: `server/main-batch5`, `android/main-batch5`, `ios/main-batch5` or `server/main-batch5-r`, in your managed worktree. Never check out, merge, rebase onto, cherry-pick from or build from a Verse-lane branch (expected names: `verse/*`). Never touch a Verse-lane worktree or session.\n2. **Stay small in Verse-lane territory.** Change a file there only when a B5 requirement can't be met otherwise, and keep the change minimal: prefer an adapter or prop in Main over editing the recipe's internals. For example, Main's Joined-feed wrapper can add the post ellipsis (§5) and pinch zoom (§4) around a recipe's post without rewriting the recipe's renderer.\n3. **Declare it.** Every handoff has a line `VERSE-LANE FILES TOUCHED:`. List each path with the requirement ID and a one-line reason, or write `none`.\n4. **Report contact.** If you see Verse-lane work that affects you, put it under `VERSE-LANE CONTACT:` in your handoff and carry on from the B5 baseline. Don't merge it, and don't adapt to it unless the coordinator's note tells you to. Examples:\n   - a `verse/*` branch, or commits changing an entry-point file you need;\n   - a production schema change on a table you use;\n   - a different build installed on a phone.\n5. **Production.** Before writing a migration, read the live catalog. If the Verse lane has an open or recent migration on the same table, stop and ask (AGENTS.md). The server is the only B5 deployer. Expect the Verse lane not to deploy the shared backend while B5's release is in progress; if the deployed `/health` `deployedSha` is not what the release proposal expects, publish `blocked` with the exact discrepancy.\n6. **Phones.** Before every install, check the device afresh. If the installed Rora build is not the R3 or B5 build the receipts expect, record what is there in the preservation evidence. Never uninstall or clear data to fix it. Ask the owner through `blocked`.\n\n## The coordinator's part\n\n- The coordinator reads each handoff's `VERSE-LANE FILES TOUCHED` and `VERSE-LANE CONTACT` lines.\n- It tells the owner about every contact, and the owner tells the external coordinator.\n- When the owner reports Verse-lane changes that affect B5, the coordinator passes them on to the affected B5 agent in a dispatch note or a directive.\n\n\n# MAIN-B5 baseline (verified at B4 close, 2026-10-17)\n\n## Sources\n\n| What | Commit |\n|---|---|\n| **Code baseline, R3** (B4's delivered combined build) | `410590b876cda4a004462c2a02d66b242d098b1c` on `server/main-batch4-r` |\n| **Branch B5 from** (R3 plus the B4 final report, documentation only) | `ce477fc694f2805db541b2a8eec67dae869cd584` |\n| R3 inputs | client `e18aadd417caed04f48f45f4c3b0761b37c9a2e9`<br>server `564c78cad0780c46b1500b8c645214884aeb73e4`<br>iOS `42b1dd569fa6efe77a5456e5ec9cec81b75a7f7c`, whose native fix is `1ba12d7d` |\n| B4 final report | `docs/reports/main-batch4/final-report.md` at `ce477fc6` |\n| B4 ledger | `docs/reports/main-batch4/ledger.md`, on `android/main-batch4` |\n\n## Production\n\n- **Deployed backend:** R2 `4bc50183b7cde1d2fb3e87f2cfa3934fbae8ae35` on Railway deployment `19ff295a`. R3's `backend-logic`, `shared` and `infra` trees are byte-identical to R2's, so R3 needed no deploy. The rollback target for B5 is `19ff295a`.\n- **Worker:** 5 GB memory, 2/2 slots, the 50 MB per-file variables (exactly 50,000,000 bytes), storage timeout 120 s. The memory margin at 2/2 slots is thin, so watch it.\n- **Data changes made in B4:**\n  - My Library (303) and Verse 228 works are members-only (7 rows);\n  - first-generation Verses are invite-only, and Aesthetic was listed among them. **B5-12.2 reverses this for Aesthetic only.**\n- **Receipts:** R `f29ae68b`, R2 `2816c9ec`. Read-only re-check of R3: `verify-readonly.sql`, 18:43Z on 17 Oct.\n\n## Phones (installed R3; fresh inspection is still required before any install)\n\n| Phone | Installed | Account | Notes |\n|---|---|---|---|\n| Android | R3 APK `f73bda83…` (board #314) | 30 | drafts preserved |\n| iPhone | R3 archive `28445749…` (board #315) | 28 | 25/25 drafts preserved |\n\n## B4 behaviour to preserve\n\n- **§1 iPhone comment sheet:** the app no longer moves. The empty composer stays at offset 0, enforced by a native Main-scoped KVO hold of the WKWebView outer `scrollView` origin in `SceneDelegate.swift`.\n- **Composer:**\n  - edit uses the normal composer (\"Editing your comment\" / \"Cancel edit\");\n  - closing the sheet resets it;\n  - \"View N replies\" is collapsed by default;\n  - errors are centered, with Try again.\n- **Members only:** joined members see Verse content; a Verse a user hasn't joined doesn't exist for them.\n- **Avatars** show in Reader comments, the Share picker and the Verse info page.\n- **Messages:** swipe left opens Look Into, and swipe right goes back.\n- **Attachments:** image and video previews, multi-select, 50 MB per file.\n- **Library:** all Verses listed in Public, Invite-only and First generation sections. Joined and Owned are ordered default, then favourites, then A–Z.\n- **Create Verse** keeps the shell static and reveals the active field.\n- **Overview banner:** the GIF, falling back to the hero image, then black.\n- **Profile comments:** 3 rows, a title, and an expand control that opens the full sheet.\n- **Report Post** works and reports success or failure truthfully. **B5-06.1 says it now freezes the app:** investigate.\n\n## Limits carried from B4\n\n- **iPhone, not tested:**\n  - VoiceOver;\n  - an external keyboard;\n  - landscape;\n  - pinch zoom on Main, which anchors top-left (check it in B5-04.4);\n  - leaving Main, checked in code only.\n- **Android:** the 50 MB, video and Profile-comment checks carry over from R2.\n- **Worker axis guard:** a pre-existing follow-up.\n\n\n# MAIN-B5: the owner's words (verbatim)\n\nCopied unchanged from the owner's note of 2026-10-17 (`docs/parking.md` on the owner's laptop). This is the intent. `requirements.md` turns it into numbered requirements; where the two differ, these words win, so flag the difference in your handoff.\n\nThe owner's answers to the coordinator's questions, given the same day, are at the end of `requirements.md` (\"Owner decisions\").\n\n---\n\nNext edits to be implemented into B4:\n\nJOINED VERSE SECTION:\nWhen making an edit in the joined verse section, it works just fine which is good but the problem is with the loading state after user presses send to report their edit, the loading state is akwaard with it appearing at the top of the comment overlay saying checking previous changes etc, its bad UI and i want the state to change. Whena user posts an edit it posts immediately on the comment overlay like its already been sent but it greys out and whatevr proccesses run do run and when its finished it turns white if everything pass and if not red with retry or report bug next to it, not actual buttons just the actual words acting as buttons ofcourse , no underline. THats a much cleaner loading state that whatever we have now, confirm that this is the same for replies. Also move the \"edited\" tag from the time stamp to the actual message appended at the end, small but there, grey . \n\nAlso , every comment overlay(or most) has this wierd metadata message saying \"the view may not include every comment ...\" and a refresh comments word button, i want those two removed. THat meta data message is taking up uneccessary space and it should be removed, ive seen in in the aesthetic comments overlay and profile section verse post comments, it needs to go away , both it and the refresh comments button. For the refresh comment i want it to be an automatic backgroun proccess , not something the user has to do, this should apply to all comment overlays or discussion overlays in joined verse feed.\n\nNext i want to add a feature, which is the zoom on images on the joined verse feed. Zoom will remain diabled permanently on the actual rora platform but if a user tries to zoom on an image itself it zooms in just like how instagram does it, research to see exactly what im talking about, same thing with videos  but as for zoom on the platform that remains completly disabled, only images can be zoomed in or out by pinching and spreading fingers but if they let go the image returns to normal ina smooth manner , clean UX and animations. \n\nAnother change/addition i want to make is that all posts in the joined verse post will be able to be reported  because i see some that can be reported and some cant like in a reader verse but not in others. So i want all posts in the joined verse feed in the top right of each posts individual container there will be an elipsis(vertical) and when clicked it will revela the report button but also i want the saved button to be included in there as well for all posts. a small well sized elipsis button, not akwardly big or small, actually it should match the size of the stats of their posts. Right now the aesthetic verse has this elipsis on each post , use it as a refrence. Now as for what happens when u click report? right now when report is clicked the whole app freezes which means something is trying to run so lets investigate that and stop it. Instead when the report button is clicked it shoudl open a central overlay in the middle of the screen, 80% in height spread equally from the center and this overlay should be pure black , nice thin border and nice border radius not too much but enough. This is the report overlay and it will include genral reasons of why a user might to report a post  such as gore , CSAM, copyright etc  or other and below is also additional information input feild and then report at the very end. If other is selected then they have to include addiotinal information (required). When report is clicked the report sent internal rora toast appears with a clean animated checkmark before disapearing. Also plesase refine the internal rora toast UI/UX wise like if i share a pic it shoudl say sent, animated checkmark too before disapearing and if an error occurs it shows red x animation and the user friendly error(only for user actions).Now when the report is sent it shoudl land in the rora admin panel categorized fromm the porvided options then the mods can begin working on them and investigating and deciding if they should be removed or not\n\nI also want each bundle title (like the aesthetic or reader bundle) to be displayed in its verse native font not generic font for all of them.\n\nNext is the share logic, it needs some improvements. When i click share the overlay opens up cleanly which is good. Now there is the external share and the internal. the external shows first which is the copy link, share with app , reddit, twitter etc and th einternal is below, lets have them switch places where the internal shows first then as for the external we doe some remodeling, all of them will be circular buttons in a row container below the internal section, first is the coppy link then the share to app button but lets change this button since its kind of broken right now, we will change it to the share too button(by the way the buttons will have icons and circular and then below them is the name of the button i.e copy link) Now the share button should trigger the devices own native share modal and the deep link logic should be perfect. then there will be 4 more buttons making a total of 6 circular buttons and the 4 of them are instagram, tiktok , X and lastly discord. when any of these buttons are clicked they shoudl navigate to the app already in the users phone and if they dont have it installed on the web instead . i want whats sent to look clean and have a post preview instead of just a bare link because users are less likely to click bare links so when a user click instagram in navs to the app, the select whoever they want to share too and then it posts , then the link and then a preview, kind of what its like to share a youtube video , its not jsut a bare link its a box showing the video itself and the user can click it to navigate. Now the deep link shoudl be perfect where if the user clicks the link it take them to rora if they have it on their phone, if not then the website ofcourse but the download app will kick in but thats after we register ofcourse. Whena  user clicks copy link a toast should appear saying coppied, roras internal toast animatied. Now for the internal share, i can only share aesthetic verse posts, i cant do it for other posts, please look into that as well , if i send a post it should appear on the users dms the same way aethetic does with the post itself in there and when clicked , the post should open a central overlay for the user to view it and interact with it the same exact way it does in the joined verse feed(they can like, comment where it opens up the comment overlay same way , share it etc) IF and ONLY IF the user is already a member of that verse. If they arent then if clicked then it prompts them if they would like to join the verse with three options, Joine , cancel and preview where preview take them to the verse preview and they can join from there (celebratory toast launches if they do join ) And this should apply to all verse posts , the proccess i just described. Also in internal sharing, user can select more then one by default and when done , there should be a send button ,a  button island centered on the x axis at the bottom of the container and also change the title of the internal from :share in rora \" to share with friends. and also that meta data message below it should be completly removed . THe title shoudl be a bit bigger as well and reduce weight , same thing for the overal share overlay title. Now for some resson reader verse posts dont seem to show themselves in the share overlay like how the others do, the actual native post itself should be show in the share overlay like how aesthetic verse does it, inpeact and find the issue please and same as the other verses. Use aesthetic verse as refrence . Now every change ive listed here for the new share overlay, the external and internal logic and UI changes, apply it for the share profile share overlay which works the same way , it needs to work the same exact way in the profile section from the deep link to the 6 buttons to the mulitple shares but the only diffrence is two , one the share with friends will instead become share proifle within rora and then there will be a search bar where the user can search up any user in rora given they know their username and as it searches it brings up search candidates exactly thes ame way the search bar work but same UI as \"share with friends\" And the second change is tha tthe external share will come first instead of the internal as it does now comapred to the verse posts where i jsut said it should be the other way round. but everything esle stays the same or even refined(dont remove the banner background for the share profile overlay). \n\nNext is in the message section, the preview image when i select images to send in chat, when they render in preview before sending, i still see file name for the images, remove that completely and have the images occupy that preview square container fully, and then the X button should be reduced , subtle color red and then sit at the bottom right of each image. Also allow dragging to switch image postions (first becoems second and vice versa) And when sent in chat they should be grouped the same way discord groups their images in chat immediately while the checks run in the background but the user it should look like they are sending still . Same thing with videos \n\nNext is the verse section , the verse liblary, a few changes, the refresh liblary button at the very top remove it completely, its taking up uneccesary space . liblary refresh should be a background automatic proccess not something the user has to think about. Then i see that aesthetic verse has been listed as a first generation verse, please remove it from that category and make it public again not invite, all user who join rora are automatically joined into aesthetic verse so it cant be invite only, also remove the car verse, the tech verse and the anime verse then make a predefiend verse section and put those three in there and make that section the very first one in the liblary folowed by public verses then the rest in alplabetical order. Then when a user enters the create verse section, simple change is that they should be able to swipe back to where they were previously and also the assemble verse button, make it the same deep red color liek the one found in verse section, that maroonish color intead of the pink it is. \n\nThen in the overview section, investigate the deactivate button and what it does and if it works, its suppose to deactivate ones subaccount and make it go dormant meaning it wont appear in said verse but ONLY if u arent the owner of the verse other wise its a diffrent story since deactivating will mean others in the verse will get affected soo no such option for verses u own. \n\nTHen in the profile section, the verse post. Each verse post should render the versr title in the verse native title font. Dont change size just the font , nothing else. Then when the comments are open, make sure that the metadata message \"this view may not include every comment...\" is removed to make room , same as the refresh comments. Then the expand icon, intead of that one change it to the oen with the two diagonal arrows intead, much cleaner and then below only three comment can be viewd at a time and if there is more that three then it internally scrolls  in the comment container and put a gap between the comment container AND the input feild for the comment since they are touching each other and it looks bad , nice thin but moderate gap like the one beteeen each comment. When i select the input feild its border turns blue, remove that pleas eand replace it with a thin white line border intead and when i select the input feild and the keyboard opens the input feild should reposiotn itself or rather the whole scrollable page (to scroll up or down automatically) to place the input feild directly above the keyboard with very little space for neatness reason since they shouldnt really be touching. THen the comment rows themselves, increase the pfp size  and then have the display names font match the ones used by the profile and if the owner comments on their own post then the word \"Author\" should be appended at the end of their displayName , small and grey .\n\nThen a universal change, intead of a long timestamp on comments it should instead be like instagram 1s 2s..59s ,1m 2m..59m, 1h 2h..23h, 1d 2d..6d, 1w 2w..4w, 1 Jan 23 Feb 14 Dec Format and also the metadata message when u reply, the \"only replies in this view are counted\" remove it completely from all comment sections or overlays and when someone edits a comment the edited tag should be appended after the actual comment or discussion message small and grey as to not stand out but still there to show the message has been edited.\n\nThen next is the Connections aread. In all three sections there is a blurred containe that scrolls, from now i want that container to not scroll anymore itself an for it to respec the outer containers paddding, instead the content inside the blurred conteiner will scroll themselves. THe buttons have a dot to indicate activity and the the section title: Verse, connections and then friends. Now i want verse to be Verse Activity and for connections to be a connection icon instead and for Friends to be Friends Activity. Refine the dot to be a lime green instead of teal when active and remove the number when active , the activity dot will suffice. For the verse  section i would like all the content to fit in that blurred container without having to scroll so remove the verse activity title inside the blurred container at the very top and at the very bottom the : published: 4 Caser: 2 format metadata should also be removed since we have a timline instead , its redundnt to have it there So it will be the Active now and the Today timeline plus the last seen info at the bottom, make it fit without triggering internal scroll for the verse Activity section. Then for the Connection section remove the connections and the refresh button from the top of the blurred container to make room then everything inside the blurred container will scroll. the blurred container itself wont be scrolling, only its content within it, the blurred container will respect the padding of the overall outer container same thing for the frineds activity , remove the friends activity title and the refresh button and have the content inside scroll inside the blurred container and the container to respect the padding. and make sure the section titles (Verse Activity, Connections(which will be an icon now) and Friends Activity) Shoudl NOT wrap inside its container , reduce size if needed to make the whole title fit in one row along side its activity dot. \n\nLastly, any clipping or bad or rough UI animations should be dealt with accordingly. \n\nAs u proccess this brief claude dode, feel free to prompt me on unclear parts so that once u fully understand u can make good breif. that the agents will know exactly to target!\n\n\n"
+ },
+ "tasks": [
+  {
+   "id": "server-start",
+   "owner": "server",
+   "capability": "server-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "brief"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "server-source",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "server-progress",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Batch 5 kickoff. Confirm the baseline read-only (docs/batch5/baseline.md: R3 410590b8; deployed backend R2 4bc50183 on Railway 19ff295a equals R3's backend tree), create server/main-batch5 from ce477fc694f2805db541b2a8eec67dae869cd584, then start your contract units, beginning with what android needs first (report categories and admin portal, Verse-post share payloads and membership, library sections, link pages and deep links). Do as many related requirement IDs as fit coherently, commit, push, update the ledger/index, and publish ONE handoff (with the VERSE-LANE FILES TOUCHED and VERSE-LANE CONTACT lines). Publish server-source as soon as a first consumable contract set exists, otherwise server-progress. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 1
+  },
+  {
+   "id": "server-continue",
+   "owner": "server",
+   "capability": "server-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "server-progress"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "server-progress",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "server-source",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Continue your backend units from your last server-progress commit. Do as many related requirement IDs as fit coherently, commit, push, update the ledger/index, and publish ONE handoff (with the VERSE-LANE FILES TOUCHED and VERSE-LANE CONTACT lines). Publish server-source when the result is consumable (contracts and/or implementation), otherwise server-progress. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 12
+  },
+  {
+   "id": "server-continue-after-source",
+   "owner": "server",
+   "capability": "server-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "server-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "server-progress",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "server-source",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    },
+    {
+     "type": "review-pass",
+     "satisfies": "server-complete",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "You published server-source (VALIDATED INPUTS). If backend work remains, continue (server-progress or a new server-source). If that exact server-source commit is your complete backend candidate, publish review-pass satisfies \"server-complete\" with source = that commit and nothing else. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 8
+  },
+  {
+   "id": "server-contract-request",
+   "owner": "server",
+   "capability": "server-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "changes-required",
+     "from": "android",
+     "satisfies": "contract-request",
+     "bind_to": "server-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "server-source",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "server-progress",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Android asked for a contract on your current server-source (VALIDATED INPUTS). Provide exactly that contract (document it in docs/reports/main-batch5/contracts.md with a stable id) and publish a new server-source; or server-progress if more work must come first. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 4
+  },
+  {
+   "id": "server-address-review",
+   "owner": "server",
+   "capability": "server-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "changes-required",
+     "from": "imac",
+     "satisfies": "server-review",
+     "bind_to": "server-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "server-source",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "server-progress",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "The iMac review asked for changes on your latest server-source. Address exactly those findings and publish a new server-source. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 5
+  },
+  {
+   "id": "server-review-ios",
+   "owner": "server",
+   "capability": "review",
+   "retry_safe": true,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "imac",
+     "satisfies": "ios-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "review-pass",
+     "satisfies": "ios-review",
+     "recipients": [
+      "imac"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "ios-review",
+     "recipients": [
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Independently review the exact ios-source commit in VALIDATED INPUTS (native-only changes and findings) against the brief, ownership, coexistence and preservation rules. Publish review-pass or changes-required, satisfies \"ios-review\", source = that ios commit, with precise scoped findings. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 8
+  },
+  {
+   "id": "server-assemble",
+   "owner": "server",
+   "capability": "assemble",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "review-pass",
+     "from": "imac",
+     "satisfies": "client-review",
+     "bind_to": "client-candidate",
+     "newer_than": [
+      "server-source",
+      "ios-source"
+     ]
+    },
+    {
+     "type": "review-pass",
+     "from": "imac",
+     "satisfies": "server-review",
+     "bind_to": "server-source"
+    },
+    {
+     "type": "review-pass",
+     "from": "server",
+     "satisfies": "server-complete",
+     "bind_to": "server-source"
+    },
+    {
+     "type": "review-pass",
+     "from": "server",
+     "satisfies": "ios-review",
+     "bind_to": "ios-source"
+    },
+    {
+     "type": "review-pass",
+     "from": "imac",
+     "satisfies": "ios-complete",
+     "bind_to": "ios-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "combined-source",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "All inputs are reviewed and declared complete. Assemble the exact combined R on server/main-batch5-r from ce477fc694f2805db541b2a8eec67dae869cd584: the reviewed client candidate, your accepted server-source and the reviewed ios-source (no Verse-lane commits); merge legal bindings by path (activation=false), verify trees, run backend tests and a client build check, push. Publish source-ready combined-source with the release proposal in the body (every production step bundled: SQL/migrations with sensitivity, deploy, web/domain steps for deep links and previews, verification, rollback to Railway 19ff295a) and requested_action for the owner. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 5
+  },
+  {
+   "id": "server-verify-deploy",
+   "owner": "server",
+   "capability": "verify",
+   "retry_safe": true,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "combined-source"
+    },
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "backend-live",
+     "bind_to": "combined-source",
+     "owner_prompt": "Backend for this combined R is live as proposed (deployed by you or under your grant), or nothing server-side changed. Confirm to let the server verify and the phones build."
+    }
+   ],
+   "produces": [
+    {
+     "type": "review-pass",
+     "satisfies": "deploy-verified",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "The owner confirmed Backend live for this exact R. Read-only: verify the production dependency (Railway deployment commit and /health deployedSha match the proposal, read-only contract probes, link pages and association files if they were part of the proposal) or, if nothing server-side changed, that the deployed backend tree equals R's. Publish review-pass satisfies \"deploy-verified\" with source = R and the deployment evidence, or blocked with the exact discrepancy. Never fabricate a receipt. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 5
+  },
+  {
+   "id": "server-verify",
+   "owner": "server",
+   "capability": "verify",
+   "retry_safe": true,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "installed",
+     "from": "android",
+     "satisfies": "android-installed",
+     "bind_to": "combined-source"
+    },
+    {
+     "type": "installed",
+     "from": "imac",
+     "satisfies": "ios-installed",
+     "bind_to": "combined-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "review-pass",
+     "satisfies": "batch-verified",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "release-findings",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Both phones report installs of R. Independently reconcile both receipts against R (commit, artifact sha256, preservation evidence), the ledger, reviews and deployment; write docs/reports/main-batch5/final-report.md (every B5 ID; Verse-lane contacts). Publish review-pass \"batch-verified\" (source = R; body = the owner's short natural-recheck summary with implemented / reviewed / installed and observed / unverified-or-blocked kept separate), or changes-required \"release-findings\" (source = R) naming the responsible owner per concrete installed defect. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 4
+  },
+  {
+   "id": "server-fix-release",
+   "owner": "server",
+   "capability": "server-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [],
+   "requires": [
+    {
+     "type": "changes-required",
+     "from": "server",
+     "satisfies": "release-findings",
+     "bind_to": "combined-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "server-source",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "server-progress",
+     "recipients": [
+      "android",
+      "imac"
+     ]
+    }
+   ],
+   "instructions": "Your release findings on R (VALIDATED INPUTS). Fix only the findings assigned to the server and publish a new server-source; if none are yours, republish your current server-source commit unchanged and say \"no server change\". Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 3
+  },
+  {
+   "id": "android-start",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "android-build",
+    "android-install"
+   ],
+   "requires": [
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "brief"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-progress",
+     "recipients": [
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "client-candidate",
+     "recipients": [
+      "imac",
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "contract-request",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Batch 5 kickoff. Confirm the baseline, create android/main-batch5 from ce477fc694f2805db541b2a8eec67dae869cd584, seed the live ledger (docs/reports/main-batch5/ledger.md) from the tables in docs/batch5/requirements.md, then your first unit (the comment cluster: sections 1, 2, 3 and 15). Do as many related requirement IDs as fit coherently, commit, push, update the ledger/index, and publish ONE handoff (with the VERSE-LANE FILES TOUCHED and VERSE-LANE CONTACT lines). Publish client-progress, or client-candidate when every section is implemented and integrated. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 1
+  },
+  {
+   "id": "android-continue",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "android-build",
+    "android-install"
+   ],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "android",
+     "satisfies": "client-progress"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-progress",
+     "recipients": [
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "client-candidate",
+     "recipients": [
+      "imac",
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "contract-request",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Continue the shared-client units from your last client-progress commit. Do as many related requirement IDs as fit coherently, commit, push, update the ledger/index, and publish ONE handoff (with the VERSE-LANE FILES TOUCHED and VERSE-LANE CONTACT lines). Publish client-progress, or client-candidate when complete and integrated with the latest server-source and ios-source. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 12
+  },
+  {
+   "id": "android-incorporate-server",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "android-build",
+    "android-install"
+   ],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "server-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-progress",
+     "recipients": [
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "client-candidate",
+     "recipients": [
+      "imac",
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "contract-request",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "The server published server-source (VALIDATED INPUTS). Fetch that exact commit, adapt the client to its contracts, and publish client-progress if you are still mid-units or a new client-candidate if your candidate stage was reached. If no client change is needed, republish your current commit under the same name and say \"no change needed\". Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 8
+  },
+  {
+   "id": "android-incorporate-ios",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "android-build",
+    "android-install"
+   ],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "imac",
+     "satisfies": "ios-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-progress",
+     "recipients": [
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "client-candidate",
+     "recipients": [
+      "imac",
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "contract-request",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "The iMac published ios-source (findings, native contributions). Integrate its shared findings into shared code, then publish client-progress or client-candidate as appropriate; if nothing in the client must change, republish your current commit under the same name and say so. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 8
+  },
+  {
+   "id": "android-address-review",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "android-build",
+    "android-install"
+   ],
+   "requires": [
+    {
+     "type": "changes-required",
+     "from": "imac",
+     "satisfies": "client-review",
+     "bind_to": "client-candidate"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-progress",
+     "recipients": [
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "client-candidate",
+     "recipients": [
+      "imac",
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "contract-request",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "The iMac review asked for changes on your latest client-candidate. Address exactly those findings and publish a new client-candidate. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 5
+  },
+  {
+   "id": "android-fix-release",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "android-build",
+    "android-install"
+   ],
+   "requires": [
+    {
+     "type": "changes-required",
+     "from": "server",
+     "satisfies": "release-findings",
+     "bind_to": "combined-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-progress",
+     "recipients": [
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "client-candidate",
+     "recipients": [
+      "imac",
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Release findings on R (VALIDATED INPUTS). Fix only the findings assigned to the client and publish a new client-candidate; if none are yours, republish your current candidate unchanged and say so. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 3
+  },
+  {
+   "id": "android-owner-observation",
+   "owner": "android",
+   "capability": "client-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "android-build",
+    "android-install"
+   ],
+   "requires": [
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "android-observation"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "client-progress",
+     "recipients": [
+      "imac"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "client-candidate",
+     "recipients": [
+      "imac",
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "contract-request",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "The owner reported an observation or performed a requested action (requested action text in VALIDATED INPUTS). Use it, continue the affected unit, and publish client-progress or client-candidate. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 1
+  },
+  {
+   "id": "android-release",
+   "owner": "android",
+   "capability": "android-release",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "android-build",
+    "android-install"
+   ],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "combined-source"
+    },
+    {
+     "type": "review-pass",
+     "from": "server",
+     "satisfies": "deploy-verified",
+     "bind_to": "combined-source"
+    },
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "phones-available"
+    }
+   ],
+   "produces": [
+    {
+     "type": "installed",
+     "satisfies": "android-installed",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Build the Android app from EXACTLY the combined R and install it in place under the owner's standing phone terms (phones-available, VALIDATED INPUTS): check_go(\"android-build\") before building and check_go(\"android-install\") before installing; fresh preservation inspection first (account 30, drafts, pending work, which build is installed now); no uninstall or data clear. Publish installed \"android-installed\" with source = R and artifacts [{uri: \"receipt://android/<R>/<apk>\", sha256}], plus preservation evidence and observations per ledger ID. If the terms do not allow installing now, publish blocked with the exact owner action. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 4
+  },
+  {
+   "id": "imac-start",
+   "owner": "imac",
+   "capability": "ios-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "ios-build",
+    "ios-install"
+   ],
+   "requires": [
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "brief"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "ios-progress",
+     "recipients": [
+      "android"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "ios-source",
+     "recipients": [
+      "android",
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Batch 5 kickoff. Confirm the baseline (the installed iPhone build is R3, archive 28445749…, read-only), create ios/main-batch5 from ce477fc694f2805db541b2a8eec67dae869cd584, then unit 1: the iOS-native share and link pieces (native share sheet, app URL schemes and LSApplicationQueriesSchemes, Associated Domains) and the iPhone feasibility of pinch zoom with the B4 native scroll hold. Do as many related requirement IDs as fit coherently, commit, push, update the ledger/index, and publish ONE handoff (with the VERSE-LANE FILES TOUCHED and VERSE-LANE CONTACT lines). Publish ios-source as soon as findings are solid (android needs them early), otherwise ios-progress. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 1
+  },
+  {
+   "id": "imac-continue",
+   "owner": "imac",
+   "capability": "ios-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "ios-build",
+    "ios-install"
+   ],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "imac",
+     "satisfies": "ios-progress"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "ios-progress",
+     "recipients": [
+      "android"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "ios-source",
+     "recipients": [
+      "android",
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Continue your native/device units from your last ios-progress commit. Do as many related requirement IDs as fit coherently, commit, push, update the ledger/index, and publish ONE handoff (with the VERSE-LANE FILES TOUCHED and VERSE-LANE CONTACT lines). Publish ios-source when findings or native changes are ready for android and server review, otherwise ios-progress. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 10
+  },
+  {
+   "id": "imac-continue-after-source",
+   "owner": "imac",
+   "capability": "ios-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "ios-build",
+    "ios-install"
+   ],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "imac",
+     "satisfies": "ios-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "ios-progress",
+     "recipients": [
+      "android"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "ios-source",
+     "recipients": [
+      "android",
+      "server"
+     ]
+    },
+    {
+     "type": "review-pass",
+     "satisfies": "ios-complete",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "You published ios-source (VALIDATED INPUTS). If native work remains, continue (ios-progress or a new ios-source). If that exact ios-source commit is your complete native contribution, publish review-pass satisfies \"ios-complete\" with source = that commit and nothing else. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 8
+  },
+  {
+   "id": "imac-review-client",
+   "owner": "imac",
+   "capability": "review",
+   "retry_safe": true,
+   "allowed_side_effects": [
+    "ios-build",
+    "ios-install"
+   ],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "android",
+     "satisfies": "client-candidate"
+    },
+    {
+     "type": "source-ready",
+     "from": "imac",
+     "satisfies": "ios-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "review-pass",
+     "satisfies": "client-review",
+     "recipients": [
+      "android",
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "client-review",
+     "recipients": [
+      "android"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "ios-progress",
+     "recipients": [
+      "android"
+     ]
+    }
+   ],
+   "instructions": "Independently review the exact client-candidate commit in VALIDATED INPUTS against the brief, the ledger and your iPhone evidence (with your latest ios-source). Publish review-pass or changes-required, satisfies \"client-review\", source = the CLIENT commit, with precise scoped findings. If a native-only change of yours must come first, publish ios-progress instead and say why; the review runs again once your new ios-source exists. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 8
+  },
+  {
+   "id": "imac-review-server",
+   "owner": "imac",
+   "capability": "review",
+   "retry_safe": true,
+   "allowed_side_effects": [
+    "ios-build",
+    "ios-install"
+   ],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "server-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "review-pass",
+     "satisfies": "server-review",
+     "recipients": [
+      "server"
+     ]
+    },
+    {
+     "type": "changes-required",
+     "satisfies": "server-review",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Independently review the exact server-source commit in VALIDATED INPUTS (scoped backend and admin-portal changes and contracts; membership and no-leak rules). Publish review-pass or changes-required, satisfies \"server-review\", source = that server commit, with precise scoped findings. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 8
+  },
+  {
+   "id": "imac-address-ios-review",
+   "owner": "imac",
+   "capability": "ios-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "ios-build",
+    "ios-install"
+   ],
+   "requires": [
+    {
+     "type": "changes-required",
+     "from": "server",
+     "satisfies": "ios-review",
+     "bind_to": "ios-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "ios-progress",
+     "recipients": [
+      "android"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "ios-source",
+     "recipients": [
+      "android",
+      "server"
+     ]
+    }
+   ],
+   "instructions": "The server review asked for changes on your latest ios-source. Address exactly those findings and publish a new ios-source. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 5
+  },
+  {
+   "id": "imac-fix-release",
+   "owner": "imac",
+   "capability": "ios-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "ios-build",
+    "ios-install"
+   ],
+   "requires": [
+    {
+     "type": "changes-required",
+     "from": "server",
+     "satisfies": "release-findings",
+     "bind_to": "combined-source"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "ios-progress",
+     "recipients": [
+      "android"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "ios-source",
+     "recipients": [
+      "android",
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Release findings on R (VALIDATED INPUTS). Fix only the findings assigned to native iOS and publish a new ios-source; if none are yours, republish your current ios-source unchanged and say so. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 3
+  },
+  {
+   "id": "imac-owner-observation",
+   "owner": "imac",
+   "capability": "ios-dev",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "ios-build",
+    "ios-install"
+   ],
+   "requires": [
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "iphone-observation"
+    }
+   ],
+   "produces": [
+    {
+     "type": "source-ready",
+     "satisfies": "ios-progress",
+     "recipients": [
+      "android"
+     ]
+    },
+    {
+     "type": "source-ready",
+     "satisfies": "ios-source",
+     "recipients": [
+      "android",
+      "server"
+     ]
+    }
+   ],
+   "instructions": "The owner performed the requested iPhone gesture/observation (their report is the requested action text in VALIDATED INPUTS). Use it as owner-performed evidence, continue the affected unit, and publish ios-progress or ios-source. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 1
+  },
+  {
+   "id": "ios-release",
+   "owner": "imac",
+   "capability": "ios-release",
+   "retry_safe": false,
+   "allowed_side_effects": [
+    "ios-build",
+    "ios-install"
+   ],
+   "requires": [
+    {
+     "type": "source-ready",
+     "from": "server",
+     "satisfies": "combined-source"
+    },
+    {
+     "type": "review-pass",
+     "from": "server",
+     "satisfies": "deploy-verified",
+     "bind_to": "combined-source"
+    },
+    {
+     "type": "request",
+     "from": "owner",
+     "satisfies": "phones-available"
+    }
+   ],
+   "produces": [
+    {
+     "type": "installed",
+     "satisfies": "ios-installed",
+     "recipients": [
+      "server"
+     ]
+    }
+   ],
+   "instructions": "Build the iOS app in Xcode from EXACTLY the combined R and install it in place under the owner's standing phone terms (phones-available, VALIDATED INPUTS): check_go(\"ios-build\") before building and check_go(\"ios-install\") before installing; fresh preservation inspection first (account 28, drafts, pending work, which build is installed now); no uninstall or data clear. Publish installed \"ios-installed\" with source = R and artifacts [{uri: \"receipt://imac/<R>/<app>\", sha256}], plus preservation evidence and observations per ledger ID. If the terms do not allow installing now, publish blocked with the exact owner action. Never push main and never deploy (production is the owner's). Work only in your managed worktree on your B5 branch; never use Verse-lane branches or worktrees (coexistence.md). Your role brief (developer instructions) has the full rules for this task.",
+   "max_cycles": 4
+  }
+ ],
+ "completion": {
+  "requires": [
+   {
+    "type": "review-pass",
+    "from": "server",
+    "satisfies": "batch-verified",
+    "bind_to": "combined-source"
+   }
+  ]
+ }
+}
