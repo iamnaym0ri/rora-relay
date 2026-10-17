@@ -13,6 +13,7 @@ const { loadConfig, BoardClient, flushOutbox, pendingOutbox, publish, expand } =
 const { evaluateTasks, validateManifest } = require('./lib/gates');
 const { sha256 } = require('./lib/contract');
 const { ensureDaemon, CodexClient, sideEffectItems, threadAccess, wsEndpoint } = require('./lib/codex');
+const { ClaudeClient } = require('./lib/claude');
 
 const ACTIVE_STATES = ['running', 'awaiting_approval', 'completing'];
 const log = (...a) => console.log(new Date().toISOString(), '[runner]', ...a);
@@ -161,7 +162,14 @@ class Runner {
     for (const k of ['RELAY_TOKEN', 'RELAY_ADMIN_TOKEN', 'RELAY_OWNER_WEBHOOK']) delete env[k];
     const transport = this.cfg.codex_transport || (process.platform === 'win32' ? 'stdio' : 'daemon');
     let c;
-    if (transport === 'stdio' || transport === 'ws') {
+    if (transport === 'claude') {
+      // Claude Code engine: headless detached turns; the role brief is appended to the system prompt each turn.
+      c = new ClaudeClient({ bin: this.cfg.claude_bin || 'claude', model: this.cfg.claude_model || 'opus', env, stateDir: this.cfg.state_dir,
+        relayConfigFile: this.cfg._file, mcpScript: path.join(__dirname, 'mcp.js'), fullAccess: this.cfg.claude_full_access !== false });
+      const init = await c.connect();
+      this.codexVersion = `claude-code ${c.version} (${this.cfg.claude_model || 'opus'})`;
+      void init;
+    } else if (transport === 'stdio' || transport === 'ws') {
       c = new CodexClient(null, 'rora-relay-runner', '1.0.0', { transport, bin, env, endpoint: transport === 'ws' ? wsEndpoint(this.cfg) : null });
       const init = await c.connect();
       this.codexVersion = (init.userAgent || '').split(' ')[0].split('/')[1] || 'unknown';
@@ -184,7 +192,8 @@ class Runner {
     c.on('close', () => { if (this.codex === c) { log('codex connection closed'); this.codex = null; this.staleApprovals('codex connection closed'); } });
     c.gen = this.gen = (this.gen || 0) + 1; // request ids are only unique per connection
     this.codex = c;
-    log(`connected to codex app-server ${this.codexVersion} via ${this.transport}${transport === 'ws' ? (c.reused ? ' (reused server)' : ' (started server)') : ''}${threadAccess(this.cfg).sandbox ? ', full access for managed threads' : ''}`);
+    if (transport === 'claude') log(`connected to ${this.codexVersion} via headless turns${this.cfg.claude_full_access !== false ? ', full access for managed threads' : ''}`);
+    else log(`connected to codex app-server ${this.codexVersion} via ${this.transport}${transport === 'ws' ? (c.reused ? ' (reused server)' : ' (started server)') : ''}${threadAccess(this.cfg).sandbox ? ', full access for managed threads' : ''}`);
     return c;
   }
 
@@ -549,7 +558,9 @@ class Runner {
     // Requested context reset: retire the batch's thread now, between turns; a new one is created just below.
     const fresh = this.controls && this.controls.fresh_session;
     let freshFrom = null;
-    if (sess && fresh && fresh.batch_id === m.batch_id && fresh.requested_at > sess.created_at) {
+    const engine = this.transport === 'claude' ? 'claude' : 'codex';
+    const engineSwitched = sess && (this.kv(`session_engine:${m.batch_id}`) || 'codex') !== engine; // a thread never moves between engines
+    if (sess && (engineSwitched || (fresh && fresh.batch_id === m.batch_id && fresh.requested_at > sess.created_at))) {
       freshFrom = sess.thread_id;
       this.kv(`retired_thread:${m.batch_id}:${new Date().toISOString()}`, sess.thread_id);
       this.db.prepare('DELETE FROM sessions WHERE batch_id=?').run(m.batch_id); sess = null;
@@ -559,6 +570,7 @@ class Runner {
       const r = await this.codex.startThread({ cwd: wt, access: threadAccess(this.cfg), developerInstructions: `${brief || ''}\n\n[Managed by rora-relay for batch ${m.batch_id}. The runner starts turns in this thread; the owner may watch it with "relay watch".]` });
       // A fresh session must not re-import the original setup checkpoint: it is stale by now.
       this.db.prepare('INSERT INTO sessions(batch_id,thread_id,created_at,checkpoint_imported) VALUES (?,?,?,?)').run(m.batch_id, r.thread.id, new Date().toISOString(), freshFrom ? 1 : 0);
+      this.kv(`session_engine:${m.batch_id}`, engine);
       if (freshFrom) { this.kv(`context_seq:${m.batch_id}`, 0); await this.board.req('POST', '/v1/runner/fresh-session-done', { batch_id: m.batch_id, old_thread: freshFrom, new_thread: r.thread.id }).catch(() => {}); if (this.controls) this.controls.fresh_session = null; }
       sess = this.db.prepare('SELECT * FROM sessions WHERE batch_id=?').get(m.batch_id);
       log(`created managed thread ${r.thread.id} for ${m.batch_id}`);

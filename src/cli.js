@@ -112,22 +112,30 @@ async function doctor() {
   catch (e) { add('board reachable + credential valid', false, `${cfg.board_url}: ${e.message}`); }
   // On Windows, npm installs codex as codex.cmd, which Node can only launch through a shell.
   const sh = (bin, args) => { try { return execFileSync(bin, args, { encoding: 'utf8', timeout: 30000, shell: process.platform === 'win32' }).trim(); } catch (e) { return null; } };
+  const transport = cfg.codex_transport || (process.platform === 'win32' ? 'stdio' : 'daemon');
+  if (transport === 'claude') {
+    const cv = sh(cfg.claude_bin || 'claude', ['--version']);
+    add('claude code installed', Boolean(cv), cv || 'not found on PATH (set claude_bin)');
+    add('agent engine', true, `Claude Code headless turns, model ${cfg.claude_model || 'opus'}${cfg.claude_full_access !== false ? ', full access (bypassPermissions)' : ''}; sub-agent tools disallowed; "relay watch" follows the live turn`);
+  } else {
   const ver = sh(cfg.codex_bin || 'codex', ['--version']);
   add('codex installed', Boolean(ver), ver || 'not found on PATH (set codex_bin)');
-  const transport = cfg.codex_transport || (process.platform === 'win32' ? 'stdio' : 'daemon');
   if (transport === 'daemon') {
     const d = sh(cfg.codex_bin || 'codex', ['app-server', 'daemon', 'version']);
     add('codex app-server daemon', Boolean(d && /"status":"running"/.test(d)), d ? d.split('\n').pop() : 'not running (the runner starts it)');
   } else add('codex transport', true, transport === 'ws' ? `ws (runner-owned app-server on ${wsEndpoint(cfg).url}; "relay watch" attaches)` : 'stdio (runner owns its app-server; nothing can attach)');
   add('managed-thread access', true, cfg.codex_full_access === true ? 'full access: no approval prompts, no sandbox' : "this machine's Codex config (approval prompts may appear)");
+  }
   const ts = sh('tailscale', ['status', '--self', '--json']);
   add('tailscale', Boolean(ts), ts ? `self ${(JSON.parse(ts).Self || {}).HostName || ''} online=${(JSON.parse(ts).Self || {}).Online}` : 'tailscale CLI not found or not logged in');
   for (const [label, p] of Object.entries(cfg.worktrees || {})) {
     const head = sh('git', ['-C', p, 'rev-parse', 'HEAD']); const st = sh('git', ['-C', p, 'status', '--porcelain']);
     add(`worktree ${label}`, Boolean(head), head ? `${p} HEAD ${head} dirty_files=${st ? st.split('\n').filter(Boolean).length : 0}` : `${p} is not a git worktree`);
   }
-  const mcp = sh(cfg.codex_bin || 'codex', ['mcp', 'list']);
-  add('codex MCP rora_relay registered', Boolean(mcp && /rora_relay/.test(mcp)), mcp ? 'see `codex mcp list`' : 'codex mcp list failed');
+  if (transport !== 'claude') {
+    const mcp = sh(cfg.codex_bin || 'codex', ['mcp', 'list']);
+    add('codex MCP rora_relay registered', Boolean(mcp && /rora_relay/.test(mcp)), mcp ? 'see `codex mcp list`' : 'codex mcp list failed');
+  } else add('rora_relay tools', fs.existsSync(path.join(__dirname, 'mcp.js')), 'provided to each Claude turn by the runner (--mcp-config, strict)');
   print(checks);
   process.exitCode = checks.every((c) => c.ok) ? 0 : 1;
 }
@@ -137,6 +145,7 @@ async function doctor() {
 async function watch() {
   const cfg = loadConfig(opt('config'));
   const transport = cfg.codex_transport || (process.platform === 'win32' ? 'stdio' : 'daemon');
+  if (transport === 'claude') return watchClaude(cfg);
   if (transport === 'stdio') throw new Error('this runner uses the stdio transport, which a Codex CLI cannot attach to; set "codex_transport": "ws" in the relay config and restart the runner');
   const { DatabaseSync } = require('node:sqlite');
   const file = path.join(cfg.state_dir, 'runner.sqlite');
@@ -169,6 +178,32 @@ async function watch() {
   const { spawn } = require('node:child_process');
   const child = spawn(q(bin), args, { stdio: 'inherit', env, shell: win });
   await new Promise((r) => child.on('exit', (code) => { process.exitCode = code ?? 0; r(); }));
+}
+
+// Follow this machine's Claude engine live: the newest turn of the managed session, rendered as text and tool calls.
+async function watchClaude(cfg) {
+  const dir = path.join(cfg.state_dir, 'claude', 'turns');
+  const render = (ev) => {
+    if (ev.type === 'system' && ev.subtype === 'init') return `── session ${ev.session_id} (${ev.model || ''}) ──`;
+    if (ev.type === 'assistant') return (ev.message.content || []).map((c) => (c.type === 'text' ? c.text : c.type === 'tool_use' ? `▶ ${c.name} ${JSON.stringify(c.input).slice(0, 300)}` : '')).filter(Boolean).join('\n');
+    if (ev.type === 'user') return (ev.message.content || []).filter((c) => c.type === 'tool_result').map((c) => `  ↳ ${String(Array.isArray(c.content) ? c.content.map((x) => x.text || '').join(' ') : c.content || '').replace(/\s+/g, ' ').slice(0, 200)}`).join('\n');
+    if (ev.type === 'result') return `── turn ${ev.subtype}${ev.total_cost_usd != null ? ` · $${Number(ev.total_cost_usd).toFixed(2)}` : ''} ──`;
+    return '';
+  };
+  console.error('Following the Claude engine on this machine (read-only). Ctrl+C to stop.');
+  let cur = null; let off = 0;
+  for (;;) {
+    const metas = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^[0-9a-f-]{36}\.json$/.test(f)).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))).sort((a, b) => (a.started_at < b.started_at ? 1 : -1)) : [];
+    if (metas[0] && metas[0].id !== cur) { cur = metas[0].id; off = 0; console.log(`\n=== turn ${cur} (${metas[0].clientId}) started ${metas[0].started_at} ===`); }
+    if (cur) {
+      const f = path.join(dir, `${cur}.jsonl`);
+      if (fs.existsSync(f) && fs.statSync(f).size > off) {
+        const buf = fs.readFileSync(f, 'utf8'); const chunk = buf.slice(off); const last = chunk.lastIndexOf('\n');
+        if (last >= 0) { off += Buffer.byteLength(chunk.slice(0, last + 1)); for (const l of chunk.slice(0, last + 1).split('\n')) { if (!l.trim()) continue; try { const t = render(JSON.parse(l)); if (t) console.log(t); } catch {} } }
+      }
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
 }
 
 async function main() {
