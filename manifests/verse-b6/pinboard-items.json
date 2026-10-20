@@ -1,0 +1,288 @@
+[
+ {
+  "id": "B6-1.01",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Establish the exact post-B5 baseline and import the investigations",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "stage 1; lead server; partner android; accept: Full hashes and trees resolve from the dec33f21 lineage; the owner fixes and the current backend are retained; the old reports are imported with provenance and without overwriting the old runtime; the deep report is comm"
+ },
+ {
+  "id": "B6-1.02",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Close the foundational phone gaps and apply the design kit",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "stage 1; lead imac; partner android; accept: The current-phone Reader findings are reconciled with the prototype; shell, keyboard and Back gaps are classified; the skills used and the resulting decisions are recorded"
+ },
+ {
+  "id": "B6-1.03",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Publish the current recipe and integration contracts",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "stage 1; lead server; partner android; accept: Layouts, capabilities, identity/media, commands, operations and Main consumers are mapped; any conditional schema need is identified explicitly"
+ },
+ {
+  "id": "B6-1.04",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Build the phone Verse frame",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "stage 1; lead android; partner imac; accept: Safe areas; a visible identity and exit; a command slot; deliberate scroll ownership; no root clipping and no floating control intercepting touches"
+ },
+ {
+  "id": "B6-1.05",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Preserve navigation and reading/list position",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "stage 1; lead android; partner imac; accept: A work opens at its intended start; Back restores the correct live list; the root exits to the Main origin; no re-entry loop and no overwrite of the user's scroll"
+ },
+ {
+  "id": "B6-1.06",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Unify keyboard, sheets and focus isolation",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "stage 1; lead android; partner imac; accept: No outer page pan, no keyboard gap and no background interaction; focused fields stay visible; Back, dismiss, dirty state and focus restoration are correct"
+ },
+ {
+  "id": "B6-1.07",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Transform the Reader work view and Focus",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "stage 1; lead android; partner imac; accept: Continuous phone reading; an optional fitted Focus with paging; compact actions; contextual owner tools; fonts and reading position preserved"
+ },
+ {
+  "id": "B6-1.08",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Recompose Ink Archive",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "stage 1; lead android; partner imac; accept: The first useful work appears promptly; a coherent archive hierarchy; compact rows; all supported role views"
+ },
+ {
+  "id": "B6-1.09",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Recompose Reading Room",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "stage 1; lead android; partner imac; accept: The index/topic navigation forms a useful home; work and shelf returns preserve context"
+ },
+ {
+  "id": "B6-1.10",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Recompose Broadsheet",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "stage 1; lead android; partner imac; accept: The lead work and a dense edition catalogue fit the phone, with the same reliable reading and return behaviour"
+ },
+ {
+  "id": "B6-1.11",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Complete Reader secondary journeys and operation truthfulness",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "stage 1; lead android; partner server; accept: Discussion, profiles, resources, compose/work lifecycle and saves use the current authority; recovered, partial or conflicting states can't become a false success"
+ },
+ {
+  "id": "B6-1.12",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Inventory and design the Channel Hub layouts",
+  "owners": [
+   "server",
+   "imac"
+  ],
+  "state": "open",
+  "note": "stage 1; lead imac; partner server; accept: An exact layout and capability inventory; current physical observations; a per-layout navigation and primary-task design"
+ },
+ {
+  "id": "B6-1.13",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Implement the Channel Hub phone experiences",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "stage 1; lead android; partner imac; accept: Every registered layout completes its supported core journeys; keyboard, navigation, media and Main conversation identity are coherent"
+ },
+ {
+  "id": "B6-1.14",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Inventory and design the Showcase layouts",
+  "owners": [
+   "server",
+   "imac"
+  ],
+  "state": "open",
+  "note": "stage 1; lead imac; partner server; accept: An exact layout, media and capability inventory; work-first designs grounded in the current source and physical observations"
+ },
+ {
+  "id": "B6-1.15",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Implement the Showcase phone experiences",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "stage 1; lead android; partner imac; accept: Every registered layout supports gallery → work → discussion → return; media and authorship stay authorized and correctly attributed"
+ },
+ {
+  "id": "B6-1.16",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Replace the phone Command Panel overlay with pages",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "stage 1; lead android; partner imac; accept: An understandable index; role and recipe filtering; nested Back; no forced search keyboard; desktop and tablet preserved"
+ },
+ {
+  "id": "B6-1.17",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Repair the exposed core Command Panel wiring",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "stage 1; lead server; partner android; accept: Every essential visible task reaches the correct authorized operation; setup progress and save outcomes match the persisted state; dead actions are removed or repaired"
+ },
+ {
+  "id": "B6-1.18",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Preserve the creator and the versioned Design Studio combinations",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "stage 1; lead android; partner server; accept: Every supported layout and configuration round-trips; locked fields stay locked; the V1, V2 and unbound contracts and capability checks survive"
+ },
+ {
+  "id": "B6-1.19",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Correct identity, fonts and media across recipe surfaces",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "stage 1; lead server; partner android; accept: The official title, display name, author, curator and persona stay distinct; authorized avatars, covers and banners render; no Main fallback and no stand-in hero"
+ },
+ {
+  "id": "B6-1.20",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Integrate Overview with the Verse changes",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "stage 1; lead server; partner android; accept: Membership, identity, activity and permitted media updates project correctly; access-loss and cache transitions never show stale restricted content"
+ },
+ {
+  "id": "B6-1.21",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Integrate Look Into with the native recipe resources",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "stage 1; lead android; partner server; accept: The same canonical work, conversation and discussion, permissions and supported delivery states; no duplicate store; navigation restores context"
+ },
+ {
+  "id": "B6-1.22",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Preserve the remaining Main entry and projection paths",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "stage 1; lead android; partner server; accept: Feed, Saved, Profile, Library, Creator, previews and sharing/deep links keep the B5 behaviour and canonical identity"
+ },
+ {
+  "id": "B6-1.23",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Make loading, updates and failures coherent",
+  "owners": [
+   "server",
+   "android"
+  ],
+  "state": "open",
+  "note": "stage 1; lead android; partner server; accept: Cold load is distinguished from warm refresh; one useful failure surface; a definitive access denial replaces retained content; a retry never blindly replays a write"
+ },
+ {
+  "id": "B6-1.24",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Meet core readability, interaction and responsiveness needs",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "stage 1; lead imac; partner android; accept: No clipped primary task at the tested text sizes; meaningful labels and targets; reduced motion; no major interaction stalls"
+ },
+ {
+  "id": "B6-1.25",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Review and assemble the exact Stage 1 source",
+  "owners": [
+   "server",
+   "imac"
+  ],
+  "state": "open",
+  "note": "stage 1; lead server; partner imac; accept: Matching client, backend and native reviews; full source and legal integrity; a deployment receipt where needed, or an explicit unchanged-backend disposition"
+ },
+ {
+  "id": "B6-1.26",
+  "section": "Stage 1: Stage 1 rows",
+  "title": "Deliver Stage 1 on both phones",
+  "owners": [
+   "android",
+   "imac"
+  ],
+  "state": "open",
+  "note": "stage 1; lead android; partner imac; accept: An independent in-place installation on each phone, fresh preservation and the affected observations; the server reconciles both; the owner's recheck can begin"
+ }
+]
