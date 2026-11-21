@@ -35,6 +35,7 @@ function validateManifest(m) {
   }
   need(m.auto_dispatch === undefined || typeof m.auto_dispatch === 'boolean', 'auto_dispatch: boolean');
   need(m.request_dispatch === undefined || m.request_dispatch === 'each', 'request_dispatch: "each" or absent');
+  need(m.owner_alerts === undefined || m.owner_alerts === 'coordinator', 'owner_alerts: "coordinator" or absent');
   const b = m.budgets || {};
   for (const k of ['max_turns_per_role', 'turn_timeout_minutes', 'max_attempts', 'max_cycles']) need(Number.isInteger(b[k]) && b[k] > 0, `budgets.${k} positive integer`);
   need(Array.isArray(m.tasks) && m.tasks.length > 0, 'tasks non-empty');

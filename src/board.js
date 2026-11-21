@@ -255,10 +255,14 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
   function notify({ key, kind, batch_id, short, full, blockerId, ref }) {
     if (db.prepare('SELECT 1 FROM notifications WHERE key=?').get(key)) return;
     const title = `rora-relay ${kind}${batch_id ? ` ${batch_id}` : ''}`.replace(/[^\x20-\x7e]/g, '?');
+    // owner_alerts "coordinator" (manifest): the coordinator handles blockers, approvals and gates in that batch, so they
+    // reach the owner as notices, not alarms, while the coordinator is live. When it is gone, the owner is alarmed.
+    let alarm = ALARM_KINDS.has(kind);
+    if (alarm && batch_id && coordLive()) { const am = activeManifest(batch_id); if (am && am.status === 'active' && am.manifest.owner_alerts === 'coordinator') alarm = false; }
     db.prepare('INSERT INTO notifications(key,kind,alarm,batch_id,title,short,full,ref,blocker_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
-      .run(key, kind, ALARM_KINDS.has(kind) ? 1 : 0, batch_id ?? null, title, short, full, ref ? JSON.stringify(ref) : null, blockerId ?? null, now());
+      .run(key, kind, alarm ? 1 : 0, batch_id ?? null, title, short, full, ref ? JSON.stringify(ref) : null, blockerId ?? null, now());
     for (const w of waiters) w();
-    if (webhook && ALARM_KINDS.has(kind)) deliver(key);
+    if (webhook && alarm) deliver(key);
   }
   function deliver(key) {
     const n = db.prepare('SELECT * FROM notifications WHERE key=? AND sent_at IS NULL').get(key); if (!n) return Promise.resolve();

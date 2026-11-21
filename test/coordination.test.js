@@ -72,6 +72,18 @@ test('auto_dispatch: a batch whose work is all started by the coordinator dispat
   } finally { b.close(); }
 });
 
+test('owner_alerts "coordinator": an agent\'s blocker is a notice for the owner while the coordinator is live', async () => {
+  const b = await startBoard();
+  try {
+    await b.req('coordinator', 'POST', '/v1/admin/manifest', Object.assign({}, manifest, { revision: 2, owner_alerts: 'coordinator' }));
+    const blocked = { id: crypto.randomUUID(), schema: 1, batch_id: 'T-C', manifest_rev: 2, type: 'blocked', recipients: ['android'], task_id: 'assemble', dedup_key: 'blk-1', body: 'The build tool is missing.' };
+    assert.strictEqual((await b.req('server', 'POST', '/v1/messages', blocked)).status, 200);
+    const rows = b.db.prepare("SELECT kind, alarm FROM notifications WHERE kind='blocker'").all();
+    assert.ok(rows.length >= 1); assert.ok(rows.every((n) => n.alarm === 0), 'no alarm while the coordinator handles it');
+    assert.strictEqual((await b.req('coordinator', 'POST', '/v1/admin/manifest', Object.assign({}, manifest, { revision: 3, owner_alerts: 'owner' }))).status, 400, 'validated');
+  } finally { b.close(); }
+});
+
 test('request_dispatch "each": every request is new work (its own key); without it a repeat request is the same work', () => {
   const { evaluateTasks } = require('../src/lib/gates');
   const msg = (id, seq) => ({ id, seq, batch_id: 'T-C', manifest_rev: 1, type: 'request', sender: 'owner', satisfies: 'brief', artifacts: [] });
