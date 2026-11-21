@@ -40,19 +40,45 @@ async function startBoard() {
   return { db, base, tok, req, close: () => srv.close() };
 }
 
-test('coordinator identity: no owner authority, cannot post or rewrite messages; can read the full status', async () => {
+test('coordinator identity: acts for the owner (admin endpoints, requests in the owner\'s name), audited as itself; never posts agent message types', async () => {
   const b = await startBoard();
   try {
-    const denied = [['POST', '/v1/admin/pause', { scope: 'global', paused: true }], ['POST', '/v1/admin/retry', { role: 'server', execution_id: 'x' }],
-      ['POST', '/v1/admin/manifest', Object.assign({}, manifest, { revision: 2 })], ['POST', '/v1/admin/approvals/1', { decision: 'accept' }],
-      ['POST', '/v1/admin/blockers/1/resolve', {}], ['POST', '/v1/admin/cycles', { batch_id: 'T-C', task_id: 'assemble', extra: 2 }],
-      ['POST', '/v1/admin/interrupt', { role: 'server' }], ['POST', '/v1/admin/batch/T-C/stop', {}],
-      ['POST', '/v1/messages', { id: crypto.randomUUID(), schema: 1, batch_id: 'T-C', manifest_rev: 1, type: 'informational', recipients: ['server'], dedup_key: 'c1', body: 'x' }]];
-    for (const [m, p, body] of denied) assert.strictEqual((await b.req('coordinator', m, p, body)).status, 403, `${m} ${p}`);
+    const ok = [['POST', '/v1/admin/pause', { scope: 'global', paused: true }], ['POST', '/v1/admin/pause', { scope: 'global', paused: false }],
+      ['POST', '/v1/admin/retry', { role: 'server', execution_id: 'x' }], ['POST', '/v1/admin/manifest', Object.assign({}, manifest, { revision: 2 })],
+      ['POST', '/v1/admin/approvals/1', { decision: 'accept' }], ['POST', '/v1/admin/blockers/1/resolve', {}],
+      ['POST', '/v1/admin/cycles', { batch_id: 'T-C', task_id: 'assemble', extra: 2 }], ['POST', '/v1/admin/interrupt', { role: 'server' }]];
+    for (const [m, p, body] of ok) assert.strictEqual((await b.req('coordinator', m, p, body)).status, 200, `${m} ${p}`);
+    const ask = { id: crypto.randomUUID(), schema: 1, batch_id: 'T-C', manifest_rev: 2, type: 'request', recipients: ['server'], satisfies: 'brief', dedup_key: 'tell-1', body: 'Fix the toast.' };
+    const r = await b.req('coordinator', 'POST', '/v1/messages', ask);
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    assert.strictEqual(JSON.parse(b.db.prepare('SELECT json FROM messages WHERE id=?').get(ask.id).json).sender, 'owner', 'posted in the owner\'s name');
+    const forged = Object.assign({}, ask, { id: crypto.randomUUID(), type: 'source-ready', satisfies: 'server-source', dedup_key: 'tell-2', source: { repo: 'r', commit: 'a'.repeat(40) } });
+    assert.strictEqual((await b.req('coordinator', 'POST', '/v1/messages', forged)).status, 403, 'never an agent\'s message type');
+    const actors = b.db.prepare("SELECT actor, action FROM audit WHERE actor='coordinator'").all().map((x) => x.action);
+    for (const a of ['pause', 'retry', 'manifest', 'resolve-blocker', 'post-as-owner']) assert.ok(actors.includes(a), `audited: ${a}`);
+    assert.strictEqual((await b.req('coordinator', 'POST', '/v1/admin/batch/T-C/stop', {})).status, 200);
     const st = await b.req('coordinator', 'GET', '/v1/status');
     assert.strictEqual(st.status, 200); assert.strictEqual(st.body.coordinator.live, true, 'its own contact counts');
-    assert.strictEqual(b.db.prepare("SELECT value FROM controls WHERE key='pause:global'").get(), undefined, 'nothing changed');
   } finally { b.close(); }
+});
+
+test('auto_dispatch: a batch whose work is all started by the coordinator dispatches at once, even with the coordinator live', async () => {
+  const b = await startBoard();
+  try {
+    await b.req('coordinator', 'POST', '/v1/admin/manifest', Object.assign({}, manifest, { revision: 2, auto_dispatch: true, request_dispatch: 'each' }));
+    const r = await b.req('server', 'POST', '/v1/dispatch/request', { execution_id: 's-a', batch_id: 'T-C', task_id: 'assemble' });
+    assert.deepStrictEqual([r.body.decision, r.body.go, r.body.decided_by], ['auto', true, 'board (auto_dispatch)']);
+    assert.strictEqual((await b.req('coordinator', 'POST', '/v1/admin/manifest', Object.assign({}, manifest, { revision: 3, auto_dispatch: 'yes' }))).status, 400, 'validated');
+  } finally { b.close(); }
+});
+
+test('request_dispatch "each": every request is new work (its own key); without it a repeat request is the same work', () => {
+  const { evaluateTasks } = require('../src/lib/gates');
+  const msg = (id, seq) => ({ id, seq, batch_id: 'T-C', manifest_rev: 1, type: 'request', sender: 'owner', satisfies: 'brief', artifacts: [] });
+  const key = (m, msgs) => evaluateTasks(m, msgs, 'server')[0].key;
+  const each = Object.assign({}, manifest, { request_dispatch: 'each' });
+  assert.notStrictEqual(key(each, [msg('a', 1)]), key(each, [msg('a', 1), msg('b', 2)]));
+  assert.strictEqual(key(manifest, [msg('a', 1)]), key(manifest, [msg('a', 1), msg('b', 2)]));
 });
 
 test('pinboard: seeded by the coordinator; agents move only their own items and never to done; reseeding keeps progress', async () => {
@@ -179,6 +205,19 @@ test('prompt: standing directives, the agent\'s own open pinboard items and the 
   assert.match(text, /call the rora_relay tool update_pinboard/);
   const plain = buildPrompt({ role: 'server', m: manifest, ev, ex: { id: 'e1' }, attemptId: 'e1.a1', git: {}, context: [], checkpoint: null, brief: null, roleDef: manifest.roles.server, retry: null });
   assert.doesNotMatch(plain, /PINBOARD|DIRECTIVES|COORDINATOR NOTE|update_pinboard/, 'nothing added when the board has none');
+});
+
+test('prompt: a request\'s body is the turn\'s instructions, verbatim; the standing release approval names only the task\'s own actions', () => {
+  const sr = { role: 'server', actions: ['web-deploy'], approved_by: 'owner, 21 Nov 2026 (refinement releases)' };
+  const m = Object.assign({}, manifest, { production: { allowed: false, standing_release: sr } });
+  const task = Object.assign({}, manifest.tasks[0], { allowed_side_effects: ['web-deploy', 'client-build-check'] });
+  const evx = { task, inputs: [{ req: { satisfies: 'server-task' }, msg: { id: 'k2', seq: 7, type: 'request', sender: 'owner', body: '1. Make the toast 5 s.\n2. Deploy the website.' } }], trigger: { id: 'k2', type: 'request', seq: 7, sender: 'owner' } };
+  const args = { m, ev: evx, ex: { id: 'e2' }, attemptId: 'e2.a1', git: {}, context: [], checkpoint: null, brief: null, roleDef: m.roles.server, retry: null };
+  const text = buildPrompt(Object.assign({ role: 'server' }, args));
+  assert.match(text, /YOUR INSTRUCTIONS FOR THIS TURN[^\n]*\n--- server-task \(message #7, from owner\) ---\n1\. Make the toast 5 s\.\n2\. Deploy the website\./);
+  assert.match(text, /Production steps: only web-deploy, authorized by the owner's standing release approval for this batch \(owner, 21 Nov 2026/);
+  assert.doesNotMatch(text, /never authorized by this system/);
+  assert.match(buildPrompt(Object.assign({ role: 'imac' }, args)), /Production deployment is never authorized by this system\./, 'another role keeps the rule');
 });
 
 test('fresh session: set by the coordinator, applied by the runner at its next dispatch in a new thread, without the stale checkpoint', async () => {

@@ -60,7 +60,11 @@ async function updatePinboard(cfg, a) {
 // Pause/stop/board check immediately before a side effect (build, install, deploy).
 async function checkGo(cfg, a) {
   const action = String(a.action || '');
-  if (/prod|production|deploy/i.test(action)) return { go: false, reason: 'production deployment is never authorized through rora-relay; use the separate production approval path' };
+  // Production-like actions are refused unless the batch manifest carries the owner's standing release approval for
+  // this machine's role and this exact action (production.standing_release), and the task lists it.
+  const prodLike = /prod|production|deploy/i.test(action);
+  const prodDenied = { go: false, reason: 'production deployment is never authorized through rora-relay unless the batch manifest carries a standing release approval from the owner for this role and action; use the separate production approval path' };
+  let standing = null;
   let c;
   try { c = await new BoardClient(cfg).controls(); } catch (e) { return { go: false, reason: `board unreachable (${e.message}); do not start new side effects` }; }
   if (c.paused) return { go: false, reason: 'owner pause is in effect; checkpoint and end your turn' };
@@ -72,12 +76,17 @@ async function checkGo(cfg, a) {
     const m = (await new BoardClient(cfg).manifest(ex.batch_id, ex.manifest_rev)).manifest;
     const task = m.tasks.find((t) => t.id === ex.task_id);
     const allowed = (task && task.allowed_side_effects) || [];
+    if (prodLike) {
+      const sr = m.production && m.production.standing_release;
+      if (!sr || sr.role !== cfg.role || !(sr.actions || []).includes(action)) return prodDenied;
+      standing = sr;
+    }
     if (!allowed.includes(action)) return { go: false, reason: `action "${action}" is not in task ${ex.task_id}.allowed_side_effects ${JSON.stringify(allowed)}` };
     // Owner retry after a previous attempt that may have had side effects: no blind replay of a build/install.
     if (ex.retry && ex.retry.side_effects !== 0 && String(a.state_verified || '').trim().length < 20)
       return { go: false, reason: `owner retry of an attempt with ${ex.retry.side_effects} recorded side-effect item(s): inspect the actual current state first (device installed build and app data, remote commits), then call check_go again with state_verified describing what you found; skip anything already done` };
-  } else return { go: false, reason: 'pass the execution_id from your prompt so the action can be checked against the task' };
-  return { go: true, reason: 'not paused, batch active, action allowed for this task' };
+  } else return prodLike ? prodDenied : { go: false, reason: 'pass the execution_id from your prompt so the action can be checked against the task' };
+  return { go: true, reason: standing ? `the owner's standing release approval (${standing.approved_by}) covers ${action} for ${cfg.role} in this task` : 'not paused, batch active, action allowed for this task' };
 }
 
 module.exports = { postMessage, readInbox, acknowledge, setTaskStatus, checkGo, updatePinboard };

@@ -25,6 +25,16 @@ function validateManifest(m) {
   need(m.sources && typeof m.sources === 'object', 'sources: map of source name -> authoritative role');
   for (const [s, r] of Object.entries(m.sources || {})) need(ROLES.includes(r), `sources.${s}: unknown role ${r}`);
   need(m.production && m.production.allowed === false, 'production.allowed must be false (production approvals stay separate)');
+  // standing_release: the owner's standing approval for ONE role to run named production release actions (for example
+  // a website deploy) in this batch's tasks that list them in allowed_side_effects; check_go enforces it.
+  const sr = m.production && m.production.standing_release;
+  if (sr !== undefined) {
+    need(sr && ROLES.includes(sr.role), 'production.standing_release.role: a defined role');
+    need(sr && Array.isArray(sr.actions) && sr.actions.length > 0 && sr.actions.every((a) => SLUG.test(String(a))), 'production.standing_release.actions: non-empty list of action slugs');
+    need(sr && typeof sr.approved_by === 'string' && sr.approved_by.length >= 10, 'production.standing_release.approved_by: who approved it and when');
+  }
+  need(m.auto_dispatch === undefined || typeof m.auto_dispatch === 'boolean', 'auto_dispatch: boolean');
+  need(m.request_dispatch === undefined || m.request_dispatch === 'each', 'request_dispatch: "each" or absent');
   const b = m.budgets || {};
   for (const k of ['max_turns_per_role', 'turn_timeout_minutes', 'max_attempts', 'max_cycles']) need(Number.isInteger(b[k]) && b[k] > 0, `budgets.${k} positive integer`);
   need(Array.isArray(m.tasks) && m.tasks.length > 0, 'tasks non-empty');
@@ -133,9 +143,11 @@ function evalReqs(view, reqs) {
 }
 
 // Semantic key: same task + same satisfied inputs (by commit/artifact, not message id) => same work.
-function semanticKey(taskId, inputs) {
+// With request_dispatch "each" (manifest), every owner/coordinator request is its own work: its message id joins the key,
+// so a second request for the same task runs again instead of being skipped as done.
+function semanticKey(taskId, inputs, opts = {}) {
   const parts = inputs.map(({ req, msg }) => [req.satisfies, msg.type, msg.source ? msg.source.commit : null,
-    (msg.artifacts || []).map((a) => a.sha256).sort()]);
+    (msg.artifacts || []).map((a) => a.sha256).sort(), ...(opts.eachRequest && msg.type === 'request' ? [msg.id] : [])]);
   return `${taskId}:${sha256(JSON.stringify(parts)).slice(0, 24)}`;
 }
 
@@ -145,7 +157,7 @@ function evaluateTasks(manifest, messages, role) {
     const r = evalReqs(view, t.requires);
     if (!r.ok) return { task: t, eligible: false, missing: r.missing };
     const trigger = r.inputs.reduce((a, b) => (b.msg.seq > a.msg.seq ? b : a)).msg;
-    return { task: t, eligible: true, inputs: r.inputs, trigger, key: semanticKey(t.id, r.inputs) };
+    return { task: t, eligible: true, inputs: r.inputs, trigger, key: semanticKey(t.id, r.inputs, { eachRequest: manifest.request_dispatch === 'each' }) };
   });
 }
 

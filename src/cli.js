@@ -8,7 +8,7 @@
 //    relay ack <message-id> [received|processed]
 //    relay check-go <action> --exec <execution-id>
 //    relay watch [--batch ID] [--wait] [--print]   open the Codex CLI on this machine's live managed session
-//  Owner (needs --admin-token-file or RELAY_ADMIN_TOKEN, and --board URL or config):
+//  Owner (an admin token, or with none the coordinator token, which carries owner authority since 21 Nov 2026):
 //    relay admin status | pause [global|server|android|imac] | resume [...] | stop-batch <id>
 //    relay admin start-batch <BATCH-ID> <brief.md>      post a brief; all three agents start their part
 //    relay admin confirm-gate <BATCH-ID> backend-live   after YOU deployed the combined commit (or no deploy needed)
@@ -18,6 +18,7 @@
 //  Batch coordinator (needs --coord-token-file or RELAY_COORD_TOKEN; default ~/.config/rora-relay-coordinator/token):
 //    relay coord summary | pending | watch                       compact state, dispatches awaiting review, live event stream
 //    relay coord approve <execution-id> [--note TEXT] | defer <execution-id> [--note TEXT] | hold <execution-id> --minutes N --note TEXT
+//    relay coord tell <batch> <server|android|imac> <file> [--satisfies S] [--headline TEXT]   one agent's work, in the owner's name
 //    relay coord directive <batch> <all|server|android|imac> <text...> | retire <directive-id>
 //    relay coord pinboard <batch> [--role R] | pin <batch> <item> <state> [note...] | seed <batch> <items.json>
 //    relay coord messages [--after SEQ]                          full recent messages (newest 200) as JSON lines
@@ -45,7 +46,9 @@ function adminClient() {
     if ((fs.statSync(expand(tf)).mode & 0o077) && process.platform !== 'win32') throw new Error(`${tf} must be chmod 600`);
     token = fs.readFileSync(expand(tf), 'utf8').trim();
   }
-  if (!board || !token) throw new Error('admin commands need --board URL (or config) and an admin token (--admin-token-file / RELAY_ADMIN_TOKEN)');
+  // No admin token on this machine: the batch coordinator's token carries owner authority on the board (21 Nov 2026).
+  if (!token) { const cf = expand(opt('coord-token-file') || '~/.config/rora-relay-coordinator/token'); if (fs.existsSync(cf)) token = fs.readFileSync(cf, 'utf8').trim(); }
+  if (!board || !token) throw new Error('admin commands need --board URL (or config) and an admin or coordinator token (--admin-token-file / RELAY_ADMIN_TOKEN / ~/.config/rora-relay-coordinator/token)');
   return new BoardClient({ board_url: board, _token: token });
 }
 
@@ -73,6 +76,19 @@ async function coord() {
   if (sub === 'approve') return print(await c.req('POST', `/v1/dispatch/${encodeURIComponent(pos[2])}/decide`, { decision: 'approve', note: opt('note') }));
   if (sub === 'defer') return print(await c.req('POST', `/v1/dispatch/${encodeURIComponent(pos[2])}/decide`, { decision: 'defer', note: opt('note') }));
   if (sub === 'hold') return print(await c.req('POST', `/v1/dispatch/${encodeURIComponent(pos[2])}/decide`, { decision: 'hold', note: opt('note'), hold_minutes: Number(opt('minutes') || 30) }));
+  if (sub === 'tell') {
+    // relay coord tell <batch> <role> <file> [--satisfies S] [--headline TEXT]: one agent's work, posted in the owner's name.
+    const [, , batch, who, file] = pos;
+    if (!['server', 'android', 'imac'].includes(who) || !file) throw new Error('usage: relay coord tell <batch> <server|android|imac> <file> [--satisfies S] [--headline TEXT]');
+    const text = fs.readFileSync(expand(file), 'utf8');
+    if (text.length > 4000) throw new Error(`${file} is ${text.length} chars; the board takes 4000 per message (put the rest in a pushed file and point to it)`);
+    const st = await c.req('GET', '/v1/status');
+    const man = (st.manifests || []).find((x) => x.batch_id === batch && x.status === 'active');
+    if (!man) throw new Error(`batch ${batch} is not active`);
+    const headline = (opt('headline') || text.split('\n').find((l) => l.trim()) || '').replace(/^#+\s*/, '').slice(0, 480);
+    return print(await c.req('POST', '/v1/messages', { id: newId(), schema: SCHEMA_VERSION, batch_id: batch, manifest_rev: man.revision, type: 'request',
+      recipients: [who], satisfies: opt('satisfies') || `${who}-task`, requested_action: headline, dedup_key: `tell:${who}:${Date.now()}`, body: text }));
+  }
   if (sub === 'directive') { const [, , batch, who, ...text] = pos; return print(await c.req('POST', '/v1/directives', { batch_id: batch, role: who === 'all' ? null : who, text: text.join(' ') })); }
   if (sub === 'retire') return print(await c.req('POST', `/v1/directives/${Number(pos[2])}/retire`, {}));
   if (sub === 'fresh-session') return print(await c.req('POST', '/v1/session/fresh', { role: pos[2], batch_id: pos[3], reason: pos.slice(4).join(' ') }));

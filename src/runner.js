@@ -696,6 +696,18 @@ function buildPrompt({ role, m, ev, ex, attemptId, git, context, checkpoint, bri
     ...(msg.evidence || []).slice(0, 5).map((x) => `  evidence: ${typeof x === 'string' ? x : JSON.stringify(x)}`.slice(0, 300)),
     msg.requested_action ? `  requested action: ${msg.requested_action}` : null,
   ].filter(Boolean).join('\n')).join('\n');
+  // Requests carry their work in the body (the owner's or the coordinator's words): give it to the agent in full.
+  const asks = ev.inputs.filter(({ msg }) => msg.type === 'request' && msg.body).map(({ req, msg }) => `--- ${req.satisfies} (message #${msg.seq}, from ${msg.sender}) ---
+${String(msg.body).slice(0, 4000)}`);
+  const askText = asks.length ? `
+YOUR INSTRUCTIONS FOR THIS TURN (verbatim; this is the work):
+${asks.join('\n')}
+` : '';
+  const sr = m.production && m.production.standing_release;
+  const standing = sr && sr.role === role && (t.allowed_side_effects || []).filter((a) => (sr.actions || []).includes(a));
+  const prodRule = standing && standing.length
+    ? `Production steps: only ${standing.join(', ')}, authorized by the owner's standing release approval for this batch (${sr.approved_by}); call check_go for each. Everything else production-related stays forbidden.`
+    : 'Production deployment is never authorized by this system.';
   const ctx = context.length ? context.map((x) => `- #${x.seq} ${x.sender} ${x.type}${x.task_id ? ` [${x.task_id}]` : ''}: ${(x.body || '').replace(/\s+/g, ' ').slice(0, 240)}`).join('\n') : '- (none)';
   const produces = t.produces.map((p) => `${p.type}${p.satisfies ? ` satisfies="${p.satisfies}"` : ''}${p.recipients ? ` recipients=${JSON.stringify(p.recipients)}` : ''}`).join(' | ');
   return `[rora-relay exec ${attemptId}]
@@ -713,7 +725,7 @@ Before ANY build, install, push or other mutation, inspect the actual current st
 ` : ''}
 VALIDATED INPUTS (use these exact references; fetch the commit from the remote, never assume a local path):
 ${inputs}
-
+${askText}
 WORKING TREE AT DISPATCH: ${git.worktree} branch=${git.branch} HEAD=${git.head} dirty_files=${git.dirty_files}
 Do not reset, clean, or discard existing changes. If the tree is not in a state you can safely work in, publish "blocked".
 
@@ -723,7 +735,7 @@ ${ctx}
 
 RULES
 - Stay inside this task and the batch manifest. Out-of-scope findings go into your handoff as unresolved issues; do not implement them.
-- Before any build, install, or deploy step, call the rora_relay tool check_go with that action and stop if it is denied. Production deployment is never authorized by this system.
+- Before any build, install, or deploy step, call the rora_relay tool check_go with that action and stop if it is denied. ${prodRule}
 - Finish by calling the rora_relay tool post_message exactly once with: type one of [${produces}], task_id "${t.id}", execution_id "${ex.id}", causation_id "${ev.trigger.id}", the exact source commit you produced or reviewed, evidence, unresolved issues in the body, and requested_action for the next agent. Use the injection template.
 - If you cannot finish, call post_message with type "blocked", the reason, and the exact action needed, then stop.
 - ${pins ? 'Before post_message, call the rora_relay tool update_pinboard for every pinboard item this turn moved (in_progress, implemented or verified; "done" is the owner\'s or coordinator\'s call). Work only on items listed for you. ' : ''}Then END YOUR TURN. Do not wait, sleep, or poll the board for replies; the runner wakes you when there is work.`;

@@ -17,8 +17,9 @@ const { validateManifest, evaluateCompletion, pendingOwnerGates } = require('./l
 
 const OWNER = 'owner';
 // The batch coordinator (a separate supervising session): reads everything, keeps the pinboard, sets standing
-// directives and reviews dispatches (approve, hold for a bounded time, attach a note). It never posts or rewrites
-// messages and holds no admin authority (pause, retry, gates, manifests, approvals, blocker resolution).
+// directives and reviews dispatches (approve, hold for a bounded time, attach a note). Since 21 Nov 2026 it also acts
+// for the owner: every admin endpoint (manifests, pause, retry, cycles, approvals, blockers, start/stop) and posting
+// request/informational messages in the owner's name. It never posts another agent's message types.
 const COORD = 'coordinator';
 const PIN_STATES = ['open', 'in_progress', 'implemented', 'verified', 'done', 'deferred'];
 const AGENT_PIN_STATES = ['in_progress', 'implemented', 'verified']; // 'done'/'deferred'/'open' are the owner's or coordinator's call
@@ -439,10 +440,18 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
       const body = req.method === 'POST' ? await readJson(req) : null;
       const p = url.pathname;
       const isAgent = ROLES.includes(role);
-      const admin = () => { if (role !== 'admin') throw httpErr(403, 'admin authority required'); };
+      // Owner authority: the admin token, or the batch coordinator acting for the owner (owner, 21 Nov 2026: the
+      // coordinator resolves almost everything; it asks the owner only for dangerous steps). Audited as the actor.
+      const admin = () => { if (role !== 'admin' && role !== COORD) throw httpErr(403, 'owner or coordinator authority required'); };
+      const actor = role === COORD ? COORD : 'admin';
 
       if (req.method === 'POST' && p === '/v1/messages') {
-        if (role === COORD) throw httpErr(403, 'the coordinator never posts or rewrites messages; use directives and dispatch notes');
+        if (role === COORD) {
+          // The coordinator speaks with the owner's voice: requests (work for one agent) and informational notes only.
+          if (!body || !['request', 'informational'].includes(body.type)) throw httpErr(403, 'the coordinator posts only request or informational messages (as the owner)');
+          const r = postMessage('admin', body); if (!r.duplicate) audit(COORD, 'post-as-owner', { id: r.id, seq: r.seq, type: body.type, satisfies: body.satisfies || null });
+          return send(200, r);
+        }
         return send(200, postMessage(role, body));
       }
       if (req.method === 'GET' && p === '/v1/inbox') {
@@ -639,8 +648,13 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
         const ex = String(body.execution_id || ''); if (!SLUG.test(ex)) throw httpErr(400, 'execution_id');
         if (!db.prepare('SELECT 1 FROM dispatch_reviews WHERE execution_id=?').get(ex)) {
           const live = coordLive();
+          // auto_dispatch (manifest): every task in the batch is started by the coordinator's own request, so there is
+          // nothing left to review; the dispatch goes at once.
+          const am = activeManifest(String(body.batch_id || ''));
+          const auto = Boolean(am && am.status === 'active' && am.manifest.auto_dispatch === true);
+          const decided = auto || !live;
           db.prepare('INSERT INTO dispatch_reviews(execution_id,role,batch_id,task_id,summary,requested_at,decision,decided_by,decided_at) VALUES (?,?,?,?,?,?,?,?,?)')
-            .run(ex, role, String(body.batch_id || ''), String(body.task_id || ''), JSON.stringify(clip(body.summary || {}, 600)), now(), live ? null : 'auto', live ? null : 'board (no coordinator)', live ? null : now());
+            .run(ex, role, String(body.batch_id || ''), String(body.task_id || ''), JSON.stringify(clip(body.summary || {}, 600)), now(), decided ? 'auto' : null, decided ? (auto ? 'board (auto_dispatch)' : 'board (no coordinator)') : null, decided ? now() : null);
           for (const w of waiters) w();
         }
         return send(200, reviewRow(ex));
@@ -673,7 +687,7 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
         admin();
         const scope = body.scope;
         if (scope !== 'global' && !ROLES.includes(scope)) throw httpErr(400, 'scope global|role');
-        setControl(`pause:${scope}`, Boolean(body.paused)); audit('admin', 'pause', body);
+        setControl(`pause:${scope}`, Boolean(body.paused)); audit(actor, 'pause', body);
         for (const w of waiters) w();
         return send(200, { ok: true });
       }
@@ -686,7 +700,7 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
         if (!cur && body.revision !== 1) throw httpErr(409, 'first revision must be 1');
         db.prepare("UPDATE manifests SET status='superseded' WHERE batch_id=? AND status='active'").run(body.batch_id);
         db.prepare("INSERT INTO manifests(batch_id,revision,json,status,registered_at) VALUES (?,?,?,'active',?)").run(body.batch_id, body.revision, JSON.stringify(body), now());
-        audit('admin', 'manifest', { batch: body.batch_id, revision: body.revision });
+        audit(actor, 'manifest', { batch: body.batch_id, revision: body.revision });
         for (const w of waiters) w();
         return send(200, { ok: true });
       }
@@ -696,13 +710,13 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
         // Only one-time decisions. Never "accept for session" or policy amendments: those would loosen protection.
         if (!['accept', 'decline', 'cancel'].includes(body.decision)) throw httpErr(400, 'decision must be accept|decline|cancel');
         const r = db.prepare('UPDATE approvals SET decision=?, decided_at=? WHERE id=? AND decision IS NULL AND closed_at IS NULL').run(body.decision, now(), Number(decM[1]));
-        audit('admin', 'approval-decision', { id: decM[1], decision: body.decision });
+        audit(actor, 'approval-decision', { id: decM[1], decision: body.decision });
         for (const w of waiters) w();
         return send(200, { ok: r.changes === 1, note: r.changes ? 'relayed to the runner on its next contact' : 'already decided or closed' });
       }
       if (req.method === 'POST' && p === '/v1/admin/interrupt') {
         admin(); if (!ROLES.includes(body.role)) throw httpErr(400, 'role');
-        setControl(`interrupt:${body.role}`, { requested_at: now() }); audit('admin', 'interrupt', body.role);
+        setControl(`interrupt:${body.role}`, { requested_at: now() }); audit(actor, 'interrupt', body.role);
         for (const w of waiters) w();
         return send(200, { ok: true, note: 'the runner interrupts its active Codex turn on next contact' });
       }
@@ -710,7 +724,7 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
         // Re-run ONE blocked execution with its same inputs, after the owner fixed the cause. The runner that owns it
         // reschedules it only if it is still blocked and its inputs are still current (otherwise it is superseded).
         admin(); if (!ROLES.includes(body.role)) throw httpErr(400, 'role'); if (!SLUG.test(String(body.execution_id || ''))) throw httpErr(400, 'execution_id');
-        setControl(`retry:${body.role}`, { execution_id: body.execution_id, requested_at: now() }); audit('admin', 'retry', { role: body.role, execution_id: body.execution_id });
+        setControl(`retry:${body.role}`, { execution_id: body.execution_id, requested_at: now() }); audit(actor, 'retry', { role: body.role, execution_id: body.execution_id });
         for (const w of waiters) w();
         return send(200, { ok: true, note: 'the runner reschedules it on next contact if it is still blocked; resolve its blocker on the dashboard' });
       }
@@ -720,25 +734,25 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
         const am = activeManifest(batch); if (!am || am.status !== 'active') throw httpErr(409, `batch ${batch} is not active`);
         if (!am.manifest.tasks.some((t) => t.id === task)) throw httpErr(400, `task ${task} is not in ${batch} revision ${am.manifest.revision}`);
         if (!Number.isInteger(extra) || extra < 0 || extra > 50) throw httpErr(400, 'extra must be an integer 0..50');
-        setControl(`cycles:${batch}:${task}`, extra); audit('admin', 'allow-cycles', { batch, task, extra });
+        setControl(`cycles:${batch}:${task}`, extra); audit(actor, 'allow-cycles', { batch, task, extra });
         sweepBlockers(); for (const w of waiters) w();
         return send(200, { ok: true, batch_id: batch, task_id: task, extra, note: 'the owning runner applies it on next contact' });
       }
       if (req.method === 'POST' && p === '/v1/admin/start-batch') {
         admin();
-        return send(200, startBatch(body));
+        return send(200, startBatch(body, actor));
       }
       const stopM = /^\/v1\/admin\/batch\/([^/]+)\/stop$/.exec(p);
       if (req.method === 'POST' && stopM) {
         admin();
         const r = db.prepare("UPDATE manifests SET status='stopped', stopped_at=? WHERE batch_id=? AND status='active'").run(now(), stopM[1]);
-        audit('admin', 'stop', stopM[1]); for (const w of waiters) w();
+        audit(actor, 'stop', stopM[1]); for (const w of waiters) w();
         return send(200, { ok: true, stopped: r.changes });
       }
       const resM = /^\/v1\/admin\/blockers\/(\d+)\/resolve$/.exec(p);
       if (req.method === 'POST' && resM) {
         admin(); db.prepare("UPDATE blockers SET resolved_at=?, resolved_reason='owner' WHERE id=? AND resolved_at IS NULL").run(now(), Number(resM[1]));
-        audit('admin', 'resolve-blocker', resM[1]); for (const w of waiters) w();
+        audit(actor, 'resolve-blocker', resM[1]); for (const w of waiters) w();
         return send(200, { ok: true });
       }
       if (req.method === 'GET' && p === '/v1/blockers') {
@@ -755,7 +769,7 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
 
   // Owner posts a brief; the board builds the manifest from the standard workflow + the brief, registers it,
   // and posts one kickoff request to all three agents so they start in parallel.
-  function startBatch(body) {
+  function startBatch(body, actor = 'admin') {
     const batch = String(body.batch_id || '');
     if (!SLUG.test(batch)) throw httpErr(400, 'batch_id: letters, digits, . _ : - (max 80)');
     const brief = String(body.brief || '');
@@ -779,7 +793,7 @@ function createBoard({ db, webhook, notify: notifyOpts }) {
     if (errs.length) throw httpErr(400, 'workflow produced an invalid manifest', errs);
     db.prepare("UPDATE manifests SET status='superseded' WHERE batch_id=? AND status='active'").run(batch);
     db.prepare("INSERT INTO manifests(batch_id,revision,json,status,registered_at) VALUES (?,?,?,'active',?)").run(batch, revision, JSON.stringify(m), now());
-    audit('admin', 'start-batch', { batch, revision, brief_sha256: m.brief.sha256 });
+    audit(actor, 'start-batch', { batch, revision, brief_sha256: m.brief.sha256 });
     const kick = postMessage('admin', { id: crypto.randomUUID(), schema: 1, batch_id: batch, manifest_rev: revision, type: 'request',
       recipients: ROLES.slice(), satisfies: 'brief', requested_action: 'Read the batch brief and start your part now', dedup_key: `kickoff:${revision}`,
       body: `New batch ${batch}: ${title}. The full brief is attached to your task prompt.` });
