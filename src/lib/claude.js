@@ -37,8 +37,8 @@ function toItem(block) {
 //  - window: result.modelUsage[<that model>].contextWindow (matched by key, then by canonicalModel, then the only entry);
 //    null when the turn has no result event (interrupted) or the field is missing.
 //  - compacted: a {type:"system", subtype:"compact_boundary", compact_metadata:{trigger, pre_tokens}} event.
-const DEFAULT_RESET_RATIO = 0.6;
-const DEFAULT_RESET_TOKENS = 120000; // window unknown: 0.6 of a 200k window, the smallest current Claude window
+const DEFAULT_RESET_RATIO = 0.3; // owner, 22 Nov: preserve the usage limit; the context file carries continuity
+const DEFAULT_RESET_TOKENS = 60000; // window unknown: 0.3 of a 200k window, the smallest current Claude window
 function windowFor(modelUsage, model) {
   if (!modelUsage || typeof modelUsage !== 'object') return null;
   const e = Object.entries(modelUsage).filter(([, v]) => v && Number(v.contextWindow) > 0);

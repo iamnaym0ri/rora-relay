@@ -20,19 +20,19 @@ const manifest = { batch_id: 'T-C', revision: 1, objectives: ['x'], acceptance_c
 const ev = { task: manifest.tasks[0], inputs: [], trigger: { id: 'k', type: 'request', seq: 1, sender: 'owner' } };
 
 test('decision: ratio of the window when it is known, context_reset_tokens when it is not, always after a compaction', () => {
-  assert.strictEqual(contextResetDecision({ tokens: 599999, window: W }).due, false);
-  const at = contextResetDecision({ tokens: 600000, window: W });
-  assert.deepStrictEqual([at.due, at.threshold, at.tokens, at.window], [true, 600000, 600000, W], 'default 0.6 of the window, inclusive');
-  assert.match(at.reason, /^context 600,000 of 1,000,000 tokens \(60%\) >= threshold 600,000 \(0\.6 of the window\)$/);
+  assert.strictEqual(contextResetDecision({ tokens: 299999, window: W }).due, false);
+  const at = contextResetDecision({ tokens: 300000, window: W });
+  assert.deepStrictEqual([at.due, at.threshold, at.tokens, at.window], [true, 300000, 300000, W], 'default 0.3 of the window, inclusive');
+  assert.match(at.reason, /^context 300,000 of 1,000,000 tokens \(30%\) >= threshold 300,000 \(0\.3 of the window\)$/);
   assert.strictEqual(contextResetDecision({ tokens: 500000, window: W }, { context_reset_ratio: 0.5 }).due, true, 'configurable ratio');
-  for (const bad of [0, -1, 2, 'x', null]) assert.strictEqual(contextResetDecision({ tokens: 1, window: W }, { context_reset_ratio: bad }).threshold, 600000, `invalid ratio ${bad} -> 0.6`);
-  assert.strictEqual(contextResetDecision({ tokens: 300000, window: W }, { context_reset_tokens: 100000 }).due, false, 'with a window, context_reset_tokens is not used');
+  for (const bad of [0, -1, 2, 'x', null]) assert.strictEqual(contextResetDecision({ tokens: 1, window: W }, { context_reset_ratio: bad }).threshold, 300000, `invalid ratio ${bad} -> 0.3`);
+  assert.strictEqual(contextResetDecision({ tokens: 200000, window: W }, { context_reset_tokens: 100000 }).due, false, 'with a window, context_reset_tokens is not used');
   // window unknown
-  assert.strictEqual(DEFAULT_RESET_TOKENS, 120000);
-  assert.strictEqual(contextResetDecision({ tokens: 119999, window: null }).due, false);
-  const nw = contextResetDecision({ tokens: 120000 });
-  assert.deepStrictEqual([nw.due, nw.threshold], [true, 120000]);
-  assert.match(nw.reason, /^context 120,000 tokens \(window unknown\) >= threshold 120,000 \(context_reset_tokens\)$/);
+  assert.strictEqual(DEFAULT_RESET_TOKENS, 60000);
+  assert.strictEqual(contextResetDecision({ tokens: 59999, window: null }).due, false);
+  const nw = contextResetDecision({ tokens: 60000 });
+  assert.deepStrictEqual([nw.due, nw.threshold], [true, 60000]);
+  assert.match(nw.reason, /^context 60,000 tokens \(window unknown\) >= threshold 60,000 \(context_reset_tokens\)$/);
   assert.strictEqual(contextResetDecision({ tokens: 300000 }, { context_reset_tokens: 400000 }).due, false, 'configurable fallback');
   assert.strictEqual(contextResetDecision({ tokens: 400000 }, { context_reset_tokens: 400000 }).due, true);
   // compaction always counts as over the threshold
@@ -96,16 +96,16 @@ function rig(transport) {
 
 test('runner: at the threshold the next Claude turn starts a fresh session (retired thread, board told, brief again, context file first)', async () => {
   const { r, k } = rig('claude');
-  const t1 = await k.turn('e1', { tokens: 400000, model: MODEL, window: W, compacted: null });
+  const t1 = await k.turn('e1', { tokens: 200000, model: MODEL, window: W, compacted: null });
   assert.match(t1.prompt, FRESH, 'the first turn of a new session reads the context file first');
-  const t2 = await k.turn('e2', { tokens: 600000, model: MODEL, window: W, compacted: null });
+  const t2 = await k.turn('e2', { tokens: 300000, model: MODEL, window: W, compacted: null });
   assert.strictEqual(t2.thread, 'th-1', 'below the threshold the session continues');
   assert.doesNotMatch(t2.prompt, FRESH, 'not repeated in a continuing session');
   assert.doesNotMatch(t2.prompt, /THE BATCH BRIEF THE BATCH BRIEF/, 'long brief not re-sent in a continuing session');
   assert.deepStrictEqual(r.kv('context_reset:T-C').thread_id, 'th-1', 'reset recorded for the thread that reached it');
 
-  // 600,000 of 1,000,000 reached the 0.6 threshold: the next turn is in a new session, with no board request
-  const t3 = await k.turn('e3', { tokens: 500000, model: MODEL, window: null, compacted: null }); // window missing (interrupted turn): the remembered one is used
+  // 300,000 of 1,000,000 reached the 0.3 threshold: the next turn is in a new session, with no board request
+  const t3 = await k.turn('e3', { tokens: 250000, model: MODEL, window: null, compacted: null }); // window missing (interrupted turn): the remembered one is used
   assert.deepStrictEqual(k.threads, ['th-1', 'th-2']); assert.strictEqual(t3.thread, 'th-2');
   assert.match(t3.prompt, FRESH); assert.match(t3.prompt, /THE BATCH BRIEF THE BATCH BRIEF/, 'the full batch brief again');
   assert.deepStrictEqual(k.done(), [{ batch_id: 'T-C', old_thread: 'th-1', new_thread: 'th-2' }], 'fresh-session-done posted so the board records it');
@@ -113,13 +113,13 @@ test('runner: at the threshold the next Claude turn starts a fresh session (reti
   assert.strictEqual(r.kv('context_reset:T-C'), null, 'applied once');
   assert.strictEqual(r.kv(`context_window:${MODEL}`), W);
 
-  // 500,000 with the remembered 1M window is 50%: same session (the 120,000 fallback would have reset it)
+  // 250,000 with the remembered 1M window is 25%: same session (the 60,000 fallback would have reset it)
   const t4 = await k.turn('e4', { tokens: 9000, model: MODEL, window: W, compacted: { trigger: 'auto', pre_tokens: 167000 } });
   assert.strictEqual(t4.thread, 'th-2'); assert.doesNotMatch(t4.prompt, FRESH);
   // the compaction in e4 counts as over the threshold
-  const t5 = await k.turn('e5', { tokens: 130000, model: 'claude-unseen', window: null, compacted: null });
+  const t5 = await k.turn('e5', { tokens: 65000, model: 'claude-unseen', window: null, compacted: null });
   assert.strictEqual(t5.thread, 'th-3'); assert.match(t5.prompt, FRESH);
-  // window unknown for a model never seen: context_reset_tokens (default 120,000) applies
+  // window unknown for a model never seen: context_reset_tokens (default 60,000) applies
   const t6 = await k.turn('e6', { tokens: 1000, model: MODEL, window: W, compacted: null });
   assert.strictEqual(t6.thread, 'th-4');
   assert.deepStrictEqual(k.done().map((d) => d.new_thread), ['th-2', 'th-3', 'th-4']);
@@ -170,8 +170,8 @@ test('runner + claude engine end to end: a turn over the threshold makes the nex
       return r.exec(id);
     };
     const s1 = await one('s1');
-    assert.strictEqual(r.kv('context_reset:T-C').thread_id, s1.thread_id, '700,000 of 1,000,000 tokens is over 0.6');
-    assert.match(r.kv('context_reset:T-C').reason, /700,000 of 1,000,000 tokens \(70%\) >= threshold 600,000/);
+    assert.strictEqual(r.kv('context_reset:T-C').thread_id, s1.thread_id, '700,000 of 1,000,000 tokens is over 0.3');
+    assert.match(r.kv('context_reset:T-C').reason, /700,000 of 1,000,000 tokens \(70%\) >= threshold 300,000/);
     const s2 = await one('s2');
     assert.notStrictEqual(s2.thread_id, s1.thread_id, 'new Claude session');
     const [c1, c2] = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
