@@ -29,6 +29,40 @@ function toItem(block) {
   return { type: 'toolCall', tool: n };
 }
 
+// Context size of a session, from the turn's stream-json events (checked against claude-code 2.1.330 output):
+//  - tokens: the LAST main-session assistant message's message.usage input_tokens + cache_read_input_tokens +
+//    cache_creation_input_tokens (what the model was sent on its final request). Messages from sub-agents
+//    (parent_tool_use_id) and synthetic API-error messages (model "<synthetic>", all-zero usage) are skipped.
+//    result.usage is NOT used: it sums every request of the turn.
+//  - window: result.modelUsage[<that model>].contextWindow (matched by key, then by canonicalModel, then the only entry);
+//    null when the turn has no result event (interrupted) or the field is missing.
+//  - compacted: a {type:"system", subtype:"compact_boundary", compact_metadata:{trigger, pre_tokens}} event.
+const DEFAULT_RESET_RATIO = 0.6;
+const DEFAULT_RESET_TOKENS = 120000; // window unknown: 0.6 of a 200k window, the smallest current Claude window
+function windowFor(modelUsage, model) {
+  if (!modelUsage || typeof modelUsage !== 'object') return null;
+  const e = Object.entries(modelUsage).filter(([, v]) => v && Number(v.contextWindow) > 0);
+  const hit = e.find(([k]) => k === model) || e.find(([, v]) => model && v.canonicalModel === model) || (e.length === 1 ? e[0] : null);
+  return hit ? Number(hit[1].contextWindow) : null;
+}
+// Whether the next turn of this session should start a fresh session instead: the context reached the threshold
+// (context_reset_ratio x window; context_reset_tokens when the window is unknown), or Claude Code compacted it.
+// "context_reset": false in the runner config turns the check off.
+function contextResetDecision(ctx, cfg = {}) {
+  if (!ctx || cfg.context_reset === false) return { due: false };
+  const ratio = Number(cfg.context_reset_ratio) > 0 && Number(cfg.context_reset_ratio) <= 1 ? Number(cfg.context_reset_ratio) : DEFAULT_RESET_RATIO;
+  const window = Number(ctx.window) > 0 ? Number(ctx.window) : null;
+  const threshold = window ? Math.floor(window * ratio) : (Number(cfg.context_reset_tokens) > 0 ? Number(cfg.context_reset_tokens) : DEFAULT_RESET_TOKENS);
+  const tokens = Number(ctx.tokens) > 0 ? Number(ctx.tokens) : null;
+  const n = (x) => x.toLocaleString('en-US');
+  const size = tokens ? `${n(tokens)}${window ? ` of ${n(window)} tokens (${Math.round((tokens / window) * 100)}%)` : ' tokens (window unknown)'}` : 'size unknown';
+  const over = Boolean(tokens && tokens >= threshold);
+  const compacted = ctx.compacted || null;
+  const reason = compacted ? `Claude Code compacted the session (${compacted.trigger || '?'}, ${compacted.pre_tokens ? `${n(compacted.pre_tokens)} tokens before` : 'size unknown'}); context ${size}`
+    : `context ${size}${over ? ` >= threshold ${n(threshold)}${window ? ` (${ratio} of the window)` : ' (context_reset_tokens)'}` : ''}`;
+  return { due: over || Boolean(compacted), tokens, window, threshold, compacted, reason };
+}
+
 class ClaudeClient extends EventEmitter {
   // opts: { bin, model, env, stateDir, relayConfigFile, mcpScript, fullAccess, pollMs }
   constructor(opts) {
@@ -98,19 +132,25 @@ class ClaudeClient extends EventEmitter {
   // Reconstruct a turn from its event file: status, error and items (including the execution marker).
   state(meta) {
     const lines = (() => { try { return fs.readFileSync(this.turnFile(meta.id, 'jsonl'), 'utf8').split('\n'); } catch { return []; } })();
-    const items = [{ type: 'userMessage', clientId: meta.clientId }]; let result = null;
+    const items = [{ type: 'userMessage', clientId: meta.clientId }]; let result = null; let last = null; let compacted = null;
     for (const l of lines) {
       if (!l.trim()) continue; let ev; try { ev = JSON.parse(l); } catch { continue; }
       if (ev.type === 'assistant' && ev.message && Array.isArray(ev.message.content)) for (const c of ev.message.content) {
         if (c.type === 'tool_use') items.push(toItem(c)); else if (c.type === 'text' && c.text) items.push({ type: 'agentMessage', text: String(c.text).slice(0, 2000) });
       }
+      if (ev.type === 'assistant' && !ev.parent_tool_use_id && ev.message && ev.message.usage && ev.message.model !== '<synthetic>') {
+        const u = ev.message.usage; const tokens = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+        if (tokens > 0) last = { tokens, model: ev.message.model || null };
+      }
+      if (ev.type === 'system' && ev.subtype === 'compact_boundary') { const cm = ev.compact_metadata || {}; compacted = { trigger: cm.trigger || null, pre_tokens: cm.pre_tokens || null }; }
       if (ev.type === 'result') result = ev;
     }
+    const context = last || compacted ? { tokens: last ? last.tokens : null, model: last ? last.model : null, window: result ? windowFor(result.modelUsage, last && last.model) : null, compacted } : null;
     let status; let error = null;
     if (result) { status = result.is_error || (result.subtype && result.subtype !== 'success') ? 'failed' : 'completed'; if (status === 'failed') error = { message: String(result.result || result.subtype || 'claude turn failed').slice(0, 300) }; }
     else if (meta.interrupted || !alive(meta.pid)) status = 'interrupted';
     else status = 'inProgress';
-    return { id: meta.id, status, error, items, usage: result && result.usage, cost_usd: result && result.total_cost_usd };
+    return { id: meta.id, status, error, items, usage: result && result.usage, cost_usd: result && result.total_cost_usd, context };
   }
   async listTurns(threadId, limit = 50) {
     return this.allTurns().filter((t) => t.threadId === threadId).sort((a, b) => (a.started_at < b.started_at ? 1 : -1)).slice(0, limit).map((t) => this.state(t));
@@ -141,4 +181,4 @@ class ClaudeClient extends EventEmitter {
   }
 }
 
-module.exports = { ClaudeClient, toItem };
+module.exports = { ClaudeClient, toItem, contextResetDecision, windowFor, DEFAULT_RESET_RATIO, DEFAULT_RESET_TOKENS };

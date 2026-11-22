@@ -11,7 +11,7 @@
     "relay": "src/cli.js"
   },
   "scripts": {
-    "test": "node --test test/gates.test.js test/mcp.test.js test/dashboard.test.js test/codex-transport.test.js test/owner-attention.test.js test/main-b4-flow.test.js test/state-hygiene.test.js test/coordination.test.js test/claude-engine.test.js && node test/local-e2e.js",
+    "test": "node --test test/gates.test.js test/mcp.test.js test/dashboard.test.js test/codex-transport.test.js test/owner-attention.test.js test/main-b4-flow.test.js test/state-hygiene.test.js test/coordination.test.js test/claude-engine.test.js test/context-reset.test.js && node test/local-e2e.js",
     "test:ui": "playwright test",
     "preview:ui": "node test/ui/preview-server.js",
     "board": "node src/board.js serve",

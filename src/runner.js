@@ -13,7 +13,7 @@ const { loadConfig, BoardClient, flushOutbox, pendingOutbox, publish, expand } =
 const { evaluateTasks, validateManifest } = require('./lib/gates');
 const { sha256 } = require('./lib/contract');
 const { ensureDaemon, CodexClient, sideEffectItems, threadAccess, wsEndpoint } = require('./lib/codex');
-const { ClaudeClient } = require('./lib/claude');
+const { ClaudeClient, contextResetDecision } = require('./lib/claude');
 
 const ACTIVE_STATES = ['running', 'awaiting_approval', 'completing'];
 const log = (...a) => console.log(new Date().toISOString(), '[runner]', ...a);
@@ -421,9 +421,26 @@ class Runner {
     await this.finishTurn(this.exec(a.id), turn);
   }
 
+  // Claude engine: the session's context size after each turn (Codex turns carry none). When it reached the reset
+  // threshold, or Claude Code compacted the session, the batch's next turn starts a fresh session (see dispatch), so
+  // the agent re-reads its context file instead of Claude Code auto-compacting on the shared usage limit.
+  noteContextSize(e, turn) {
+    const ctx = turn && turn.context;
+    if (this.transport !== 'claude' || !ctx || !e.thread_id || !turn.id) return;
+    this.contextNoted = this.contextNoted || new Set();
+    if (this.contextNoted.has(turn.id)) return; this.contextNoted.add(turn.id); // finishTurn may run twice for one turn
+    const wk = ctx.model ? `context_window:${ctx.model}` : null;
+    if (wk && ctx.window) this.kv(wk, ctx.window); // remembered for a turn that ends without a result event (interrupted)
+    const d = contextResetDecision(Object.assign({}, ctx, { window: ctx.window || (wk && this.kv(wk)) || null }), this.cfg);
+    if (!d.reason) return; // check turned off
+    log(`after ${e.id} (${e.task_id}, thread ${e.thread_id}): ${d.reason}${d.due ? '; the next turn of this batch starts a fresh session' : ''}`);
+    if (d.due) this.kv(`context_reset:${e.batch_id}`, { thread_id: e.thread_id, execution_id: e.id, reason: d.reason, tokens: d.tokens, window: d.window, threshold: d.threshold, compacted: Boolean(d.compacted), at: new Date().toISOString() });
+  }
+
   // ---------- completion: a turn ending is NOT task success ----------
   async finishTurn(e, turn) {
     if (!e || !ACTIVE_STATES.includes(e.state)) return;
+    this.noteContextSize(e, turn);
     const m = await this.manifestFor(e.batch_id, e.manifest_rev);
     const task = m.tasks.find((t) => t.id === e.task_id);
     if (!task) {
@@ -560,11 +577,18 @@ class Runner {
     let freshFrom = null;
     const engine = this.transport === 'claude' ? 'claude' : 'codex';
     const engineSwitched = sess && (this.kv(`session_engine:${m.batch_id}`) || 'codex') !== engine; // a thread never moves between engines
-    if (sess && (engineSwitched || (fresh && fresh.batch_id === m.batch_id && fresh.requested_at > sess.created_at))) {
+    const requested = Boolean(sess && fresh && fresh.batch_id === m.batch_id && fresh.requested_at > sess.created_at);
+    // Context size (Claude engine): the last turn in this thread reached the reset threshold or was compacted.
+    const due = this.kv(`context_reset:${m.batch_id}`);
+    const contextDue = Boolean(sess && due && due.thread_id === sess.thread_id);
+    if (due && !contextDue) this.kv(`context_reset:${m.batch_id}`, null); // that thread was already replaced
+    if (sess && (engineSwitched || requested || contextDue)) {
       freshFrom = sess.thread_id;
       this.kv(`retired_thread:${m.batch_id}:${new Date().toISOString()}`, sess.thread_id);
       this.db.prepare('DELETE FROM sessions WHERE batch_id=?').run(m.batch_id); sess = null;
-      log(`fresh session requested for ${m.batch_id}: retiring thread ${freshFrom}`);
+      if (contextDue) this.kv(`context_reset:${m.batch_id}`, null);
+      const why = [engineSwitched && 'engine switched', requested && 'requested on the board', contextDue && `${due.reason}, after ${due.execution_id}`].filter(Boolean).join('; ');
+      log(`fresh session for ${m.batch_id} (${why}): retiring thread ${freshFrom}`);
     }
     if (!sess) {
       const r = await this.codex.startThread({ cwd: wt, access: threadAccess(this.cfg), developerInstructions: `${brief || ''}\n\n[Managed by rora-relay for batch ${m.batch_id}. The runner starts turns in this thread; the owner may watch it with "relay watch".]` });
@@ -593,8 +617,10 @@ class Runner {
     }
     const directives = ((this.controls && this.controls.directives) || []).filter((d) => d.batch_id === m.batch_id);
     const pins = await this.board.req('GET', `/v1/pinboard?batch=${encodeURIComponent(m.batch_id)}&role=${this.role}`).then((r) => r.items, () => null);
+    // First turn of a new Claude session (no turn has started in this thread yet): the agent has no memory of earlier turns.
+    const freshSession = engine === 'claude' && !this.db.prepare('SELECT 1 FROM executions WHERE thread_id=? AND turn_id IS NOT NULL').get(sess.thread_id);
     const text = buildPrompt({ role: this.role, m, ev, ex, attemptId, git, brief: batchBrief, roleDef, retry: this.kv(`retry_context:${ex.id}`) || null,
-      directives, pins, coordinatorNote: review.note || null,
+      directives, pins, coordinatorNote: review.note || null, freshSession,
       context: allMsgs.filter((x) => x.seq > lastSeen && x.sender !== this.role).slice(-40),
       checkpoint: !sess.checkpoint_imported && this.cfg.checkpoint_file && fs.existsSync(expand(this.cfg.checkpoint_file)) ? fs.readFileSync(expand(this.cfg.checkpoint_file), 'utf8') : null });
     // Last check right before the side effect of starting a turn (connecting/creating the thread can take a while).
@@ -683,7 +709,7 @@ function gitState(wt) {
   return { worktree: wt, branch: g('rev-parse', '--abbrev-ref', 'HEAD'), head: g('rev-parse', 'HEAD'), dirty_files: status === null ? null : status.split('\n').filter(Boolean).length };
 }
 
-function buildPrompt({ role, m, ev, ex, attemptId, git, context, checkpoint, brief, roleDef, retry, directives, pins, coordinatorNote }) {
+function buildPrompt({ role, m, ev, ex, attemptId, git, context, checkpoint, brief, roleDef, retry, directives, pins, coordinatorNote, freshSession }) {
   const dirText = (directives || []).length ? `\nOWNER STANDING DIRECTIVES (apply to every turn; set by the owner or the batch coordinator; they never widen scope beyond the brief):\n${directives.map((d) => `- ${d.text}`).join('\n')}\n` : '';
   const open = (pins || []).filter((p) => !['done', 'deferred'].includes(p.state));
   const pinText = pins ? `\nBATCH PINBOARD: YOUR ITEMS (${open.length} not done of ${pins.length}; the absolute scope of your work in this batch):\n${open.slice(0, 80).map((p) => `- ${p.item_id} [${p.state}] ${String(p.title).slice(0, 110)}${p.owners.length > 1 ? ` (with ${p.owners.filter((o) => o !== role).join('+')})` : ''}`).join('\n')}${open.length > 80 ? `\n- … ${open.length - 80} more (GET the pinboard via read_inbox context or the ledger)` : ''}\n` : '';
@@ -712,7 +738,7 @@ ${asks.join('\n')}
   const produces = t.produces.map((p) => `${p.type}${p.satisfies ? ` satisfies="${p.satisfies}"` : ''}${p.recipients ? ` recipients=${JSON.stringify(p.recipients)}` : ''}`).join(' | ');
   return `[rora-relay exec ${attemptId}]
 You are the ${role} agent${roleDef && roleDef.machine ? ` on the ${roleDef.machine}` : ''}, woken by rora-relay. Batch ${m.batch_id} (manifest revision ${m.revision}).
-${roleDef && roleDef.responsibility ? `Your responsibility: ${roleDef.responsibility}. The other agents: ${Object.entries(m.roles).filter(([r]) => r !== role).map(([r, d]) => `${r} = ${d.responsibility || r}`).join('; ')}.` : ''}
+${freshSession ? 'FRESH SESSION (no memory of earlier turns): before anything else, read your context file; its path is in your role brief.\n' : ''}${roleDef && roleDef.responsibility ? `Your responsibility: ${roleDef.responsibility}. The other agents: ${Object.entries(m.roles).filter(([r]) => r !== role).map(([r, d]) => `${r} = ${d.responsibility || r}`).join('; ')}.` : ''}
 ${brief ? `\nBATCH BRIEF "${brief.title}" (sha256 ${brief.sha256.slice(0, 16)}…, saved at ${brief.file}):\n${brief.text ? `<<<BRIEF\n${brief.text}\nBRIEF>>>` : '(already given in an earlier turn of this thread; re-read the file if you need it)'}\n` : ''}
 EXCLUSIONS: ${(m.exclusions || []).join(' | ')}
 ${checkpoint ? `\nCONTEXT CHECKPOINT FROM YOUR PREVIOUS SESSION (verify against the working tree before relying on it):\n${checkpoint.slice(0, 12000)}\n` : ''}
